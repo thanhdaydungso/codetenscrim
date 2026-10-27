@@ -5,124 +5,100 @@ let manualAssignments = [];
 let customDefaultLogo = null;
 const BORDER_STYLES = [
   {
-    "name": "Tr?ng ng?c trai ? T?m Lavender",
+    "name": "Tr\u1eafng ng\u1ecdc trai \u2192 T\u00edm Lavender",
     "colors": [
       "#FFFFFF",
       "#DDD0FF",
       "#9673C9"
-    ],
-    "note": "Tr?ng tinh kh?i chuy?n d?n sang t?m lavender m?m m?i. ??ng b? v?i hi?u ?ng t?m trong logo, t?o c?m gi?c huy?n b?, sang tr?ng v? hi?n ??i.",
-    "badge": "?? xu?t s? 1"
+    ]
   },
   {
-    "name": "B?c b?ng ? Tr?ng tuy?t",
+    "name": "B\u1ea1c b\u0103ng \u2192 Tr\u1eafng tuy\u1ebft",
     "colors": [
       "#8C9AAC",
       "#D5E0EC",
       "#FFFFFF"
-    ],
-    "note": "B?c l?nh chuy?n d?n sang tr?ng s?ng. Mang phong c?ch kim lo?i cao c?p, s?ch s?, n?i b?t nh?ng kh?ng g?y r?i m?t.",
-    "badge": "?? xu?t s? 2"
+    ]
   },
   {
-    "name": "Tr?ng b?ng ? Xanh lam kh?i",
+    "name": "Tr\u1eafng b\u0103ng \u2192 Xanh lam kh\u00f3i",
     "colors": [
       "#FFFFFF",
       "#B4DCF0",
       "#638EB9"
-    ],
-    "note": "Tr?ng l?nh h?a v?o xanh lam d?u. T?o c?m gi?c l?nh l?ng, s?c b?n v? hi?n ??i, ph? h?p phong c?ch gaming.",
-    "badge": ""
+    ]
   },
   {
-    "name": "T?m th?ch anh ? Tr?ng b?c",
+    "name": "T\u00edm th\u1ea1ch anh \u2192 Tr\u1eafng b\u1ea1c",
     "colors": [
       "#694D9D",
       "#B79DE8",
       "#F4F0FF"
-    ],
-    "note": "T?m th?ch anh tr?m chuy?n m?m sang tr?ng ?nh b?c. Gi? v? m?nh m?, b? ?n m? kh?ng b? t?i ho?c qu? r?c.",
-    "badge": ""
+    ]
   },
   {
-    "name": "Tr?ng ng? ? V?ng Champagne",
+    "name": "Tr\u1eafng ng\u00e0 \u2192 V\u00e0ng Champagne",
     "colors": [
       "#FFFFFF",
       "#F5E7BD",
       "#CEAD72"
-    ],
-    "note": "Tr?ng s?ng chuy?n sang v?ng champagne thanh l?ch. Cho c?m gi?c huy hi?u cao c?p, nh? nh?ng h?n m?u v?ng kim truy?n th?ng.",
-    "badge": ""
+    ]
   },
   {
-    "name": "B?ch kim ? H?ng ?nh t?m",
+    "name": "B\u1ea1ch kim \u2192 H\u1ed3ng \u00e1nh t\u00edm",
     "colors": [
       "#F8F7FF",
       "#DCC8EB",
       "#BC83C6"
-    ],
-    "note": "B?ch kim chuy?n d?n sang h?ng t?m pastel. M?m m?i, ??c ??o, c? ?i?m nh?n nh?ng v?n h?i h?a v?i n?n ?en t?m.",
-    "badge": ""
+    ]
   },
   {
-    "name": "Tr?ng s??ng ? Xanh ng?c b?ng",
+    "name": "Tr\u1eafng s\u01b0\u01a1ng \u2192 Xanh ng\u1ecdc b\u0103ng",
     "colors": [
       "#FFFFFF",
       "#B4E9E4",
       "#62B9BA"
-    ],
-    "note": "Tr?ng s??ng h?a v?o xanh ng?c l?nh. T?o s? t??ng ph?n tinh t? v?i m?u t?m, cho logo c?m gi?c t??i v? kh?c bi?t.",
-    "badge": ""
+    ]
   },
   {
-    "name": "B?c kh?i ? X?m Titan",
+    "name": "B\u1ea1c kh\u00f3i \u2192 X\u00e1m Titan",
     "colors": [
       "#F4F6FA",
       "#B7BCCB",
       "#747B90"
-    ],
-    "note": "B?c s?ng m? d?n v? x?m titan. Phong c?ch t?i gi?n, c?ng c?p, tr??ng th?nh, th?ch h?p n?u mu?n vi?n ?t thu h?t s? ch? ?.",
-    "badge": ""
+    ]
   },
   {
-    "name": "Cam b?nh minh ? Tr?ng kem",
+    "name": "Cam b\u00ecnh minh \u2192 Tr\u1eafng kem",
     "colors": [
       "#FF934F",
       "#FFC48B",
       "#FFF4E8"
-    ],
-    "note": "Cam t??i s?ng chuy?n d?n sang tr?ng kem. Tr? trung, n?i b?t v? c? n?ng l??ng, nh?ng ph?n tr?ng gi?p vi?n d?u m?t.",
-    "badge": "M?nh ?? xu?t"
+    ]
   },
   {
-    "name": "Cam ??o ? H?ng ph?n",
+    "name": "Cam \u0111\u00e0o \u2192 H\u1ed3ng ph\u1ea5n",
     "colors": [
       "#FF996F",
       "#FFD0B5",
       "#FFE2E9"
-    ],
-    "note": "Cam ??o chuy?n m?m sang h?ng pastel. ?m ?p, hi?n ??i, t?o s? t??ng ph?n ??p v?i n?n t?m ?en c?a MARCO.",
-    "badge": ""
+    ]
   },
   {
-    "name": "V?ng ?nh n?ng ? Tr?ng ng?c",
+    "name": "V\u00e0ng \u00e1nh n\u1eafng \u2192 Tr\u1eafng ng\u1ecdc",
     "colors": [
       "#FFC857",
       "#FFE5A3",
       "#FFFFFF"
-    ],
-    "note": "V?ng n?ng chuy?n d?n v? tr?ng tinh. T?o c?m gi?c huy hi?u r?c r?, sang v? s?ng, ph? h?p n?u mu?n vi?n b?t m?t.",
-    "badge": ""
+    ]
   },
   {
-    "name": "?? san h? ? Cam champagne",
+    "name": "\u0110\u1ecf san h\u00f4 \u2192 Cam champagne",
     "colors": [
       "#F46B65",
       "#FFAD88",
       "#FFE1BE"
-    ],
-    "note": "?? san h? chuy?n sang cam ?m r?i nh?t d?n v? champagne. M?nh m?, c? t?nh, h?p phong c?ch gaming nh?ng kh?ng qu? g?t.",
-    "badge": ""
+    ]
   }
 ];
 let borderColor = {style:0,colors:[...BORDER_STYLES[0].colors],angle:-.65};
@@ -137,12 +113,6 @@ function syncBorderPicker() {
  document.querySelectorAll('[data-border-style]').forEach(button=>{
   button.setAttribute('aria-pressed',String(Number(button.dataset.borderStyle)===borderColor.style));
  });
- const style=BORDER_STYLES[borderColor.style];
- $('borderName').textContent=(borderColor.style+1)+'. '+style.name;
- $('borderBadge').textContent=style.badge;
- $('borderCodes').textContent=style.colors.join(' ? ');
- $('borderDescription').textContent=style.note;
- $('borderPrompt').value='Ch? ch?nh s?a ph?n vi?n tr?n b?n ngo?i logo MARCO. Thay m?u vi?n hi?n t?i b?ng hi?u ?ng gradient chuy?n s?c m??t t? '+style.colors.join(' sang ') +'. C?c m?u h?a quy?n t? nhi?n, kh?ng t?o ranh gi?i r? r?t. B? m?t c? hi?u ?ng satin m?n, ?nh s?ng m?m v? ?? b?ng th?p, mang c?m gi?c cao c?p. Gi? nguy?n ?? d?y, h?nh d?ng v? k?ch th??c vi?n. Lo?i b? c?c d?u c?ng, h?t l?p l?nh v? ?nh s?ng ch?i tr?n vi?n. Gi? nguy?n tuy?t ??i nh?n v?t, ch? MARCO, ONLY HEADSHOT, bi?u t??ng, hi?u ?ng t?m v? m?i chi ti?t b?n trong logo. N?n ngo?i h?nh tr?n trong su?t.';
 }
 function chooseBorder(style) {
  if(busy||uploading)return;
@@ -517,15 +487,11 @@ BORDER_STYLES.forEach((style,index)=>{
  const button=document.createElement('button');
  button.type='button';button.dataset.borderStyle=index;
  button.style.background='linear-gradient(135deg,'+style.colors.join(',')+')';
- button.textContent=index+1;button.title=style.name+' ? '+style.note;
- button.setAttribute('aria-label',(index+1)+'. '+style.name);
+ button.title=style.name;
+ button.setAttribute('aria-label',style.name);
  button.onclick=()=>chooseBorder(index);
  $('borderPalette').appendChild(button);
 });
-$('copyBorderPrompt').onclick=async()=>{
- try { await navigator.clipboard.writeText($('borderPrompt').value); $('borderCopyStatus').textContent='?? sao ch?p prompt.'; }
- catch { $('borderCopyStatus').textContent='H?y ch?n v? sao ch?p prompt trong ? b?n d??i.'; }
-};
 syncBorderPicker();
 function clearDefaultLogo() {
   if (customDefaultLogo) URL.revokeObjectURL(customDefaultLogo.url);
