@@ -5,187 +5,148 @@ let manualAssignments = [];
 let customDefaultLogo = null;
 const BORDER_STYLES = [
   {
-    "name": "Radiant",
-    "note": "?nh kim chuy?n s?c v?ng, h?ng, t?m; sang tr?ng v? r?c r?.",
+    "name": "Tr?ng ng?c trai ? T?m Lavender",
     "colors": [
-      "#FFF4B8",
-      "#FFD76A",
-      "#FF8B78",
-      "#E968B5"
-    ]
+      "#FFFFFF",
+      "#DDD0FF",
+      "#9673C9"
+    ],
+    "note": "Tr?ng tinh kh?i chuy?n d?n sang t?m lavender m?m m?i. ??ng b? v?i hi?u ?ng t?m trong logo, t?o c?m gi?c huy?n b?, sang tr?ng v? hi?n ??i.",
+    "badge": "?? xu?t s? 1"
   },
   {
-    "name": "Holographic",
-    "note": "Hi?u ?ng c?u v?ng kim lo?i, ?a s?c v? ph?n quang.",
+    "name": "B?c b?ng ? Tr?ng tuy?t",
     "colors": [
-      "#4DEBFF",
-      "#9C72FF",
-      "#FF6ABF",
-      "#FFD36A",
-      "#69F5CF"
-    ]
+      "#8C9AAC",
+      "#D5E0EC",
+      "#FFFFFF"
+    ],
+    "note": "B?c l?nh chuy?n d?n sang tr?ng s?ng. Mang phong c?ch kim lo?i cao c?p, s?ch s?, n?i b?t nh?ng kh?ng g?y r?i m?t.",
+    "badge": "?? xu?t s? 2"
   },
   {
-    "name": "Pearlescent",
-    "note": "?nh ng?c trai pastel, m?m m?i v? ?ng ?nh.",
+    "name": "Tr?ng b?ng ? Xanh lam kh?i",
     "colors": [
-      "#FFF7E8",
-      "#F9C9E7",
-      "#D7C7FF",
-      "#C7F4FF"
-    ]
+      "#FFFFFF",
+      "#B4DCF0",
+      "#638EB9"
+    ],
+    "note": "Tr?ng l?nh h?a v?o xanh lam d?u. T?o c?m gi?c l?nh l?ng, s?c b?n v? hi?n ??i, ph? h?p phong c?ch gaming.",
+    "badge": ""
   },
   {
-    "name": "Iridescent",
-    "note": "Ng? s?c ??i m?u theo ?nh s?ng, t?a l?p x? c?.",
+    "name": "T?m th?ch anh ? Tr?ng b?c",
     "colors": [
-      "#FFE8A3",
-      "#FF9DCB",
-      "#C18BFF",
-      "#8CE9FF"
-    ]
+      "#694D9D",
+      "#B79DE8",
+      "#F4F0FF"
+    ],
+    "note": "T?m th?ch anh tr?m chuy?n m?m sang tr?ng ?nh b?c. Gi? v? m?nh m?, b? ?n m? kh?ng b? t?i ho?c qu? r?c.",
+    "badge": ""
   },
   {
-    "name": "Prismatic Gold",
-    "note": "V?ng kim pha h?ng t?m, hi?u ?ng kh?c x? ?nh s?ng.",
+    "name": "Tr?ng ng? ? V?ng Champagne",
     "colors": [
-      "#FFF5BF",
-      "#FFD56B",
-      "#FF91A8",
-      "#C58AFF"
-    ]
+      "#FFFFFF",
+      "#F5E7BD",
+      "#CEAD72"
+    ],
+    "note": "Tr?ng s?ng chuy?n sang v?ng champagne thanh l?ch. Cho c?m gi?c huy hi?u cao c?p, nh? nh?ng h?n m?u v?ng kim truy?n th?ng.",
+    "badge": ""
   },
   {
-    "name": "Chromatic",
-    "note": "Titan ?nh kim ?a s?c, s?c n?t v? hi?n ??i.",
+    "name": "B?ch kim ? H?ng ?nh t?m",
     "colors": [
-      "#5DE4FF",
-      "#8B6BFF",
-      "#FF71BC",
-      "#FFC979"
-    ]
+      "#F8F7FF",
+      "#DCC8EB",
+      "#BC83C6"
+    ],
+    "note": "B?ch kim chuy?n d?n sang h?ng t?m pastel. M?m m?i, ??c ??o, c? ?i?m nh?n nh?ng v?n h?i h?a v?i n?n ?en t?m.",
+    "badge": ""
   },
   {
-    "name": "Obsidian",
-    "note": "?en n?i l?a, x?m titan, b?c l?nh; b? ?n v? m?nh m?.",
+    "name": "Tr?ng s??ng ? Xanh ng?c b?ng",
     "colors": [
-      "#080A10",
-      "#343B4B",
-      "#8B96A8",
-      "#D5DFED"
-    ]
+      "#FFFFFF",
+      "#B4E9E4",
+      "#62B9BA"
+    ],
+    "note": "Tr?ng s??ng h?a v?o xanh ng?c l?nh. T?o s? t??ng ph?n tinh t? v?i m?u t?m, cho logo c?m gi?c t??i v? kh?c bi?t.",
+    "badge": ""
   },
   {
-    "name": "Celestial",
-    "note": "?nh s?ng thi?n th?, v?ng sao k?t h?p t?m v? tr?.",
+    "name": "B?c kh?i ? X?m Titan",
     "colors": [
-      "#FFF0AF",
-      "#F4C66D",
-      "#BD8BE8",
-      "#6454B9"
-    ]
+      "#F4F6FA",
+      "#B7BCCB",
+      "#747B90"
+    ],
+    "note": "B?c s?ng m? d?n v? x?m titan. Phong c?ch t?i gi?n, c?ng c?p, tr??ng th?nh, th?ch h?p n?u mu?n vi?n ?t thu h?t s? ch? ?.",
+    "badge": ""
   },
   {
-    "name": "Ethereal",
-    "note": "?nh s?ng huy?n ?o, xanh b?ng v? t?m pastel.",
+    "name": "Cam b?nh minh ? Tr?ng kem",
     "colors": [
-      "#E9FFFF",
-      "#A5E7FF",
-      "#B9B0FF",
-      "#F2BDF4"
-    ]
+      "#FF934F",
+      "#FFC48B",
+      "#FFF4E8"
+    ],
+    "note": "Cam t??i s?ng chuy?n d?n sang tr?ng kem. Tr? trung, n?i b?t v? c? n?ng l??ng, nh?ng ph?n tr?ng gi?p vi?n d?u m?t.",
+    "badge": "M?nh ?? xu?t"
   },
   {
-    "name": "Plasma",
-    "note": "N?ng l??ng ?i?n, xanh cyan v? t?m neon r?c r?.",
+    "name": "Cam ??o ? H?ng ph?n",
     "colors": [
-      "#00EEFF",
-      "#377BFF",
-      "#8545FF",
-      "#F052D9"
-    ]
+      "#FF996F",
+      "#FFD0B5",
+      "#FFE2E9"
+    ],
+    "note": "Cam ??o chuy?n m?m sang h?ng pastel. ?m ?p, hi?n ??i, t?o s? t??ng ph?n ??p v?i n?n t?m ?en c?a MARCO.",
+    "badge": ""
   },
   {
-    "name": "Molten Gold",
-    "note": "V?ng n?ng ch?y, cam l?a v? ?? dung nham.",
+    "name": "V?ng ?nh n?ng ? Tr?ng ng?c",
     "colors": [
-      "#FFF4B3",
-      "#FFC341",
-      "#FF7B22",
-      "#D92D29"
-    ]
+      "#FFC857",
+      "#FFE5A3",
+      "#FFFFFF"
+    ],
+    "note": "V?ng n?ng chuy?n d?n v? tr?ng tinh. T?o c?m gi?c huy hi?u r?c r?, sang v? s?ng, ph? h?p n?u mu?n vi?n b?t m?t.",
+    "badge": ""
   },
   {
-    "name": "Mystic Opal",
-    "note": "?? opal ng? s?c, xanh ng?c v? t?m h?ng nh?.",
+    "name": "?? san h? ? Cam champagne",
     "colors": [
-      "#F8F5FF",
-      "#C6A6EF",
-      "#8FE9DD",
-      "#FFD4E6"
-    ]
-  },
-  {
-    "name": "Cyberpunk",
-    "note": "Neon h?ng t?m xanh ?i?n, t??ng ph?n m?nh.",
-    "colors": [
-      "#FF3DA8",
-      "#A14AFF",
-      "#4E5BFF",
-      "#00E5FF"
-    ]
-  },
-  {
-    "name": "Rose Titanium",
-    "note": "Titan h?ng ?nh b?c, thanh l?ch v? cao c?p.",
-    "colors": [
-      "#F8D5D6",
-      "#C88D9D",
-      "#777B95",
-      "#DDE3F0"
-    ]
-  },
-  {
-    "name": "Abyssal",
-    "note": "Xanh v?c s?u k?t h?p ng?c l?c b?o v? cyan.",
-    "colors": [
-      "#061B33",
-      "#125C79",
-      "#14C4C4",
-      "#70F3DC"
-    ]
-  },
-  {
-    "name": "Aurora Radiant",
-    "note": "C?c quang xanh, t?m v? h?ng.",
-    "colors": [
-      "#4ff1ce",
-      "#53c9ff",
-      "#9776ff",
-      "#ed85d9",
-      "#70e7c7"
-    ]
+      "#F46B65",
+      "#FFAD88",
+      "#FFE1BE"
+    ],
+    "note": "?? san h? chuy?n sang cam ?m r?i nh?t d?n v? champagne. M?nh m?, c? t?nh, h?p phong c?ch gaming nh?ng kh?ng qu? g?t.",
+    "badge": ""
   }
 ];
-let borderColor = {style:0,colors:[...BORDER_STYLES[0].colors],angle:-.65,shine:.45,seed:.37};
-function borderGradient(ctx, highlight=false) {
- const {colors,angle,shine}=borderColor;
+let borderColor = {style:0,colors:[...BORDER_STYLES[0].colors],angle:-.65};
+function borderGradient(ctx) {
+ const {colors,angle}=borderColor;
  const dx=Math.cos(angle)*SIZE/2,dy=Math.sin(angle)*SIZE/2;
  const g=ctx.createLinearGradient(SIZE/2-dx,SIZE/2-dy,SIZE/2+dx,SIZE/2+dy);
- if(highlight) [[0,'#ffffff00'],[shine-.12,'#ffffff00'],[shine,'#fffffff2'],[shine+.1,'#ffffff00'],[1,'#ffffff55']].forEach(([at,c])=>g.addColorStop(at,c));
- else colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));
+ colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));
  return g;
 }
 function syncBorderPicker() {
- $('borderColor').style.background='linear-gradient('+(borderColor.angle*180/Math.PI+90)+'deg,'+borderColor.colors.join(',')+')';
- $('borderColor').textContent='Random m\u00e0u \u2726 \u00b7 '+BORDER_STYLES[borderColor.style].name;
- $('borderColor').setAttribute('aria-label','Random m\u00e0u vi\u1ec1n. Hi\u1ec7n t\u1ea1i: '+BORDER_STYLES[borderColor.style].name);
+ document.querySelectorAll('[data-border-style]').forEach(button=>{
+  button.setAttribute('aria-pressed',String(Number(button.dataset.borderStyle)===borderColor.style));
+ });
+ const style=BORDER_STYLES[borderColor.style];
+ $('borderName').textContent=(borderColor.style+1)+'. '+style.name;
+ $('borderBadge').textContent=style.badge;
+ $('borderCodes').textContent=style.colors.join(' ? ');
+ $('borderDescription').textContent=style.note;
+ $('borderPrompt').value='Ch? ch?nh s?a ph?n vi?n tr?n b?n ngo?i logo MARCO. Thay m?u vi?n hi?n t?i b?ng hi?u ?ng gradient chuy?n s?c m??t t? '+style.colors.join(' sang ') +'. C?c m?u h?a quy?n t? nhi?n, kh?ng t?o ranh gi?i r? r?t. B? m?t c? hi?u ?ng satin m?n, ?nh s?ng m?m v? ?? b?ng th?p, mang c?m gi?c cao c?p. Gi? nguy?n ?? d?y, h?nh d?ng v? k?ch th??c vi?n. Lo?i b? c?c d?u c?ng, h?t l?p l?nh v? ?nh s?ng ch?i tr?n vi?n. Gi? nguy?n tuy?t ??i nh?n v?t, ch? MARCO, ONLY HEADSHOT, bi?u t??ng, hi?u ?ng t?m v? m?i chi ti?t b?n trong logo. N?n ngo?i h?nh tr?n trong su?t.';
 }
-function chooseBorder(style,random=false) {
+function chooseBorder(style) {
  if(busy||uploading)return;
- const colors=[...BORDER_STYLES[style].colors];
- if(random){const shift=Math.floor(Math.random()*colors.length);colors.push(...colors.splice(0,shift));if(Math.random()<.5)colors.reverse();}
- updateBorder({style,colors,angle:random?Math.random()*Math.PI*2:-.65,shine:random?.25+Math.random()*.5:.45,seed:random?Math.random():.37});
+ updateBorder({style,colors:[...BORDER_STYLES[style].colors],angle:-.65});
  syncBorderPicker();
 }
 function fallbackLogo() { return customDefaultLogo || flagLogo(); }
@@ -345,7 +306,7 @@ function render() {
   $('download').disabled = !teams.length || !$('playnameCustom').value || busy || uploading;
   $('playnameCustom').disabled = busy || uploading;
   $('pickCustom').disabled = busy || uploading;
-  $('borderColor').disabled = $('goldBorder').disabled = busy || uploading;
+  document.querySelectorAll('[data-border-style]').forEach(button => button.disabled = busy || uploading);
   $('copyTable').disabled = !teams.length || busy || uploading;
   ['replace','append','reset','files'].forEach(id => $(id).disabled = busy || (id === 'files' && uploading));
 
@@ -402,24 +363,7 @@ function draw(canvas, logo, square = false) {
   ctx.strokeStyle = borderGradient(ctx);
   ctx.lineWidth = borderWidth;
   ctx.stroke();
-  // Specular reflections are included in exported PNGs.
-  ctx.strokeStyle = borderGradient(ctx,true);
-  ctx.stroke();
-  for(const [r,width,alpha] of [[center-2,3,.8],[center-borderWidth+2,3,.65],[radius-9,1.5,.45]]) {
-    outline(r);
-    ctx.strokeStyle=borderGradient(ctx);ctx.lineWidth=width;ctx.stroke();
-    ctx.strokeStyle='rgba(255,255,255,'+alpha+')';ctx.lineWidth=width/2;ctx.stroke();
-  }
-  ctx.save();
-  for(let i=0;i<10;i++) {
-    const angle=(i/10+borderColor.seed)*Math.PI*2;
-    const r=radius+Math.sin(i*7+borderColor.seed*20)*14;
-    const edgeScale = square ? 1 / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle))) : 1;
-    const x=center+Math.cos(angle)*r*edgeScale,y=center+Math.sin(angle)*r*edgeScale,size=i%3===0?8:3;
-    ctx.beginPath();ctx.moveTo(x-size,y);ctx.lineTo(x+size,y);ctx.moveTo(x,y-size);ctx.lineTo(x,y+size);
-    ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.5;ctx.stroke();
-  }
-  ctx.restore();
+
 }
 function preview() { const logo = logos[Number($('previewSelect').value)] || (teams.length ? flagLogo() : null); draw($('preview'),logo); $('previewName').textContent = logo ? (logo.isFallback ? 'Cờ Việt Nam mặc định' : 'Logo ' + (logos.indexOf(logo) + 1)) : 'Chưa có logo'; }
 async function upload(files) {
@@ -569,8 +513,19 @@ function updateBorder(color) {
   if (customDefaultLogo) delete customDefaultLogo.avatarPreview;
   render();
 }
-$('borderColor').onclick=()=>chooseBorder((borderColor.style+1+Math.floor(Math.random()*(BORDER_STYLES.length-1)))%BORDER_STYLES.length,true);
-$('goldBorder').onclick=()=>chooseBorder(0);
+BORDER_STYLES.forEach((style,index)=>{
+ const button=document.createElement('button');
+ button.type='button';button.dataset.borderStyle=index;
+ button.style.background='linear-gradient(135deg,'+style.colors.join(',')+')';
+ button.textContent=index+1;button.title=style.name+' ? '+style.note;
+ button.setAttribute('aria-label',(index+1)+'. '+style.name);
+ button.onclick=()=>chooseBorder(index);
+ $('borderPalette').appendChild(button);
+});
+$('copyBorderPrompt').onclick=async()=>{
+ try { await navigator.clipboard.writeText($('borderPrompt').value); $('borderCopyStatus').textContent='?? sao ch?p prompt.'; }
+ catch { $('borderCopyStatus').textContent='H?y ch?n v? sao ch?p prompt trong ? b?n d??i.'; }
+};
 syncBorderPicker();
 function clearDefaultLogo() {
   if (customDefaultLogo) URL.revokeObjectURL(customDefaultLogo.url);
