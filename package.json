@@ -6,13 +6,15 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node tests/export-flow.test.js && node tests/logo-bundle.test.js && node tests/supabase-storage.test.js && node tests/logo-boards.test.js",
-    "test:ui": "node tests/ui-smoke.test.js"
+    "test": "node tests/export-flow.test.js && node tests/logo-bundle.test.js && node tests/supabase-storage.test.js && node tests/logo-boards.test.js && node tests/blacklist.test.js",
+    "test:ui": "node tests/ui-smoke.test.js",
+    "test:ui:blacklist": "node tests/ui-smoke.test.js --blacklist-only"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
-    "@supabase/server": "^1.9.2"
+    "@supabase/server": "^1.9.2",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

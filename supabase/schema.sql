@@ -14,6 +14,22 @@ create table if not exists public.scrim_backups (
   state jsonb not null,
   created_at timestamptz not null default now()
 );
+-- Save the pre-migration snapshot once, before adding the Blacklist.
+lock table public.scrim_state in access exclusive mode;
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'scrim_state' and column_name = 'blacklist'
+  ) then
+    insert into public.scrim_backups(label, state)
+      select 'before-blacklist-migration', to_jsonb(s) from public.scrim_state s where id = true;
+    alter table public.scrim_state add column blacklist jsonb not null default '{"entries":{},"history":[]}'
+      check (jsonb_typeof(blacklist->'entries') is not distinct from 'object'
+             and jsonb_typeof(blacklist->'history') is not distinct from 'array');
+  end if;
+end;
+$$;
 alter table public.scrim_state enable row level security;
 alter table public.scrim_backups enable row level security;
 revoke all on public.scrim_state, public.scrim_backups from public, anon, authenticated, service_role;
@@ -41,10 +57,15 @@ begin
   select * into current_state from public.scrim_state where id = true for update;
   if not found then raise exception 'SCRIM_NOT_INITIALIZED'; end if;
   if current_state.revision <> expected_revision then raise exception 'SCRIM_CONFLICT'; end if;
-  if collection not in ('teams', 'customs') or jsonb_typeof(items) is distinct from 'array' then
+  if collection = 'blacklist' then
+    if jsonb_typeof(items->'entries') is distinct from 'object'
+       or jsonb_typeof(items->'history') is distinct from 'array' then
+      raise exception 'SCRIM_INVALID_COLLECTION';
+    end if;
+    update public.scrim_state set blacklist = items, revision = revision + 1, updated_at = now() where id = true;
+  elsif collection is null or collection not in ('teams', 'customs') or jsonb_typeof(items) is distinct from 'array' then
     raise exception 'SCRIM_INVALID_COLLECTION';
-  end if;
-  if collection = 'customs' then
+  elsif collection = 'customs' then
     if exists (
       select 1 from jsonb_array_elements(current_state.customs) old
       where not exists (select 1 from jsonb_array_elements(items) new where new->>'id' = old->>'id')

@@ -4,6 +4,7 @@ const fs=require('fs'),os=require('os'),path=require('path'),net=require('net');
 const {spawn}=require('child_process');
 const assert=require('assert/strict');
 const root=path.resolve(__dirname,'..');
+const blacklistOnly=process.argv.includes('--blacklist-only');
 const browserPath=process.env.UI_BROWSER || ['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p=>fs.existsSync(p));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function freePort(){return new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});}
@@ -57,16 +58,48 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await evaluate('document.querySelector("#adminTeamSearch").value="123456789";document.querySelector("#adminTeamSearch").dispatchEvent(new Event("input"))');assert.equal(await evaluate('document.querySelectorAll(".team-editor:not([hidden])").length'),1);
     assert.equal(await evaluate('document.querySelector("[data-custom-id=MP] [data-field=color]").value'),'#ffffff');
     await size(390,844);await fits();await screenshot('admin-mobile');
+    assert(await evaluate('Array.from(document.querySelectorAll("#adminCodeMenu a")).some(a=>a.getAttribute("href")==="/admin/blacklist")'),'Admin navigation needs the Blacklist link');
+    await size(1440,1000);await go('/admin/blacklist','!document.querySelector("#blacklistDashboard").hidden');
+    await evaluate('document.querySelector("#blacklistUid").value="123456789";document.querySelector("#blacklistReason").value="Kiểm tra giao diện";document.querySelector("#blacklistCode").value="SMOKE.PLAYER";document.querySelector("#blacklistEntryForm").requestSubmit()');
+    await until(()=>evaluate('document.querySelector("#blacklistEntries .status")?.textContent==="Nghi vấn"'),'Blacklist entry');
+    await evaluate('document.querySelector("[data-blacklist-action=lock]").click();document.querySelector("#blacklistLockForm").requestSubmit()');
+    await until(()=>evaluate('document.querySelector("#blacklistEntries .status.locked") && document.querySelector("#blacklistHistory").textContent.includes("Khóa")'),'Blacklist verification');
+    await fits();await screenshot('blacklist-desktop');
+    await size(390,844);await fits();
+    await evaluate('document.querySelector("#blacklistSearch").value="123456789";document.querySelector("#blacklistSearch").dispatchEvent(new Event("input"));document.querySelector("#blacklistSearch").scrollIntoView({block:"start",behavior:"instant"})');
+    await screenshot('blacklist-mobile');
+    await evaluate('(()=>{const dt=new DataTransfer();const text=["777777777","777777777"].join(String.fromCharCode(10));dt.items.add(new File([text],"uids.txt",{type:"text/plain"}));document.querySelector("#blacklistFile").files=dt.files;document.querySelector("#blacklistImportReason").value="Thử nhập TXT";document.querySelector("#blacklistImportForm").requestSubmit();})()');
+    await until(()=>evaluate('document.querySelector("#blacklistTotal").textContent==="2" && document.querySelector("#blacklistNotice").textContent.includes("1 UID trùng")'),'Blacklist file import');
+    await go('/custom/MP','document.querySelectorAll(".member-row").length===1');
+    await evaluate('document.querySelector("#editPlayerId").value="123456789";document.querySelector("#loadEdit").click();');
+    await until(()=>evaluate('!document.querySelector("#renameLockNotice").hidden && document.querySelector("#submitButton").disabled && document.querySelector("#updateButton").disabled && document.querySelector(".player-name").readOnly'),'locked account UI');
+    assert(await evaluate('document.querySelector("#renameLockNotice").textContent.includes("TÀI KHOẢN BỊ KHÓA ĐỔI CODE TÊN")'));
+    await evaluate('document.querySelector("#renameLockNotice").scrollIntoView({block:"start",behavior:"instant"})');
+    await fits();await screenshot('blacklist-locked-account-mobile');
+    assert.equal(await evaluate('fetch("/api/admin/blacklist/123456789/unlock",{method:"POST"}).then(r=>r.status)'),200);
+    await evaluate('document.querySelector("#checkRenameLock").click()');
+    await until(()=>evaluate('document.querySelector("#renameLockNotice").hidden && !document.querySelector("#updateButton").disabled && !document.querySelector(".player-name").readOnly'),'unlocked account UI');
+    if(blacklistOnly){
+      assert.deepEqual(errors,[],'Browser runtime errors');
+      console.log('PASS UI Blacklist: desktop/mobile, Admin navigation, verification, TXT import and deduplication, red lock banner, disabled controls and unlock.');
+      console.log('Screenshots: '+temp);
+      return;
+    }
     await size(1440,1000);await go('/logo/','!!document.querySelector("#resetDefaultLogo")');await fits();
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".logo-main>.panel")).backgroundColor'),'rgb(248, 248, 250)','Studio panels must use the shared soft gray theme');
     assert.equal(await evaluate('getComputedStyle(document.querySelector("#replace")).color'),'rgb(255, 255, 255)','Primary studio buttons must have readable white labels');
     await screenshot('logo-desktop');
-    await evaluate('document.querySelector("#teamInput").value="1 UI TEAM";document.querySelector("#replace").click();document.querySelector("#borderColor").value="#ff0000";document.querySelector("#borderColor").dispatchEvent(new Event("input"));');assert.equal(await evaluate('document.querySelectorAll("#roster tr").length'),1);
+    await evaluate('document.querySelector("#teamInput").value="1 UI TEAM";document.querySelector("#replace").click();document.querySelector("#borderPalette button:nth-child(2)").click();');assert.equal(await evaluate('document.querySelectorAll("#roster tr").length'),1);
+    assert.equal(await evaluate('document.querySelector("#borderPalette button:nth-child(2)").getAttribute("aria-pressed")'),'true');
     await size(390,844);await fits();await screenshot('logo-mobile');
     await until(()=>evaluate('!!document.querySelector("#saveBoard") && !document.querySelector("#saveBoard").disabled'),'backup UI');
     await evaluate('window.backupFetch=window.fetch;window.fetch=(url,options)=>String(url)==="/api/admin/logo-boards"&&!options?.method?Promise.resolve(new Response(JSON.stringify({message:"Temporary list error"}),{status:503,headers:{"Content-Type":"application/json"}})):window.backupFetch(url,options)');
     await evaluate('document.querySelector("#playnameCustom").value="MP";document.querySelector("#backupName").value="UI BACKUP";document.querySelector("#saveBoard").click();');
-    await until(()=>evaluate('document.querySelector("#backupLink").value.includes("#") && !document.querySelector("#restoreBoard").disabled'),'saved backup');
+    try {
+      await until(()=>evaluate('document.querySelector("#backupLink").value.includes("#") && !document.querySelector("#restoreBoard").disabled'),'saved backup');
+    } catch (error) {
+      throw new Error(error.message + ' · ' + await evaluate('document.querySelector("#backupStatus").textContent'));
+    }
     assert.equal(await evaluate('document.querySelector("#backupBoard").selectedOptions[0].textContent'),'UI BACKUP');
     assert(await evaluate('document.querySelector("#backupStatus").textContent.includes("Đã lưu thành công")'),'List refresh failure must not hide successful save');
     assert.equal(await evaluate('!!document.querySelector("#toggleBoardLink")'),false);
@@ -92,7 +125,7 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await delay(180);
     assert.equal(await evaluate('document.querySelector("#heroSculpture").toDataURL()'),still,'Sculpture moved with reduced motion enabled');
     assert.deepEqual(errors,[],'Browser runtime errors');
-    console.log('PASS UI: desktop/mobile home, search/filter, registration, admin login/team search, MP white, logo backup/share/upload/restore, reduced motion.');
+    console.log('PASS UI: desktop/mobile home, registration, Admin dashboard, Blacklist import/lock/unlock, logo backup/share/upload/restore, reduced motion.');
     console.log('Screenshots: '+temp);
   }finally{if(ws)ws.close();if(browser)browser.kill();server.kill();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

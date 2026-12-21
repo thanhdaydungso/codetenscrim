@@ -1,0 +1,120 @@
+'use strict';
+
+const LOCK_TITLE = 'TÀI KHOẢN BỊ KHÓA ĐỔI CODE TÊN';
+const LOCK_MESSAGE = 'Tài khoản của bạn nằm trong danh sách hạn chế của CUSTOM YN. Vui lòng liên hệ quản trị viên để được hỗ trợ.';
+const CATEGORIES = ['hack', 'room-kick', 'other'];
+
+function problem(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function uidKey(value) {
+  const uid = String(value ?? '').trim();
+  return /^\d{1,64}$/.test(uid) ? uid.replace(/^0+(?=\d)/, '') : '';
+}
+
+function requireUid(value) {
+  if (typeof value !== 'string' || !uidKey(value)) {
+    throw problem(400, 'UID phải là chuỗi từ 1 đến 64 chữ số.');
+  }
+  return value.trim();
+}
+
+function entryFields(input) {
+  function field(name, limit, multiline = false) {
+    const value = input?.[name] ?? '';
+    if (typeof value !== 'string' || value.length > limit || value.includes('\u0000')) {
+      throw problem(400, `Trường ${name} không hợp lệ hoặc vượt ${limit} ký tự.`);
+    }
+    return (multiline ? value : value.replace(/[\u0001-\u001F\u007F<>]/g, '')).trim();
+  }
+  const category = input?.category;
+  if (!CATEGORIES.includes(category)) throw problem(400, 'Hãy chọn một loại vi phạm.');
+  const reason = field('reason', 300);
+  if (!reason) throw problem(400, 'Hãy nhập lý do vi phạm.');
+  return {
+    category,
+    reason,
+    codeName: field('codeName', 50),
+    characterName: field('characterName', 100),
+    note: field('note', 2000, true),
+    evidence: field('evidence', 4000, true)
+  };
+}
+
+function makeEntry(uid, fields, now) {
+  return { uid, ...fields, status: 'suspected', expiresAt: null, addedAt: now, updatedAt: now };
+}
+
+function isBlacklist(value) {
+  return value?.entries && typeof value.entries === 'object' && !Array.isArray(value.entries)
+    && Array.isArray(value.history);
+}
+
+function effectiveStatus(entry, now) {
+  if (entry.status !== 'verified') return entry.status;
+  if (entry.expiresAt && Date.parse(entry.expiresAt) <= now) return 'expired';
+  return 'locked';
+}
+
+function applyLock(entry, expiresAt, now) {
+  if (expiresAt === undefined) throw problem(400, 'Hãy chọn khóa vĩnh viễn hoặc nhập thời điểm hết hạn.');
+  if (expiresAt !== null && (typeof expiresAt !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(expiresAt)
+    || !(Date.parse(expiresAt) > Date.parse(now)))) {
+    throw problem(400, 'Thời điểm hết hạn phải hợp lệ và nằm trong tương lai.');
+  }
+  return { ...entry, status: 'verified', expiresAt: expiresAt && new Date(expiresAt).toISOString(), updatedAt: now };
+}
+
+function logLock(blacklist, entry, action, actor, at, via) {
+  blacklist.history.push({
+    uid: entry.uid, codeName: entry.codeName, reason: entry.reason, expiresAt: entry.expiresAt, action, actor, at, via
+  });
+}
+
+function listBlacklist(blacklist) {
+  const now = Date.now();
+  const entries = Object.values(blacklist.entries).map(entry => ({
+    ...entry, effectiveStatus: effectiveStatus(entry, now)
+  })).sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+  return {
+    entries,
+    history: [...blacklist.history].reverse(),
+    stats: {
+      total: entries.length,
+      hack: entries.filter(entry => entry.category === 'hack').length,
+      roomKick: entries.filter(entry => entry.category === 'room-kick').length
+    }
+  };
+}
+
+function lockMatcher(blacklist, teams, now = Date.now()) {
+  const codeKey = value => String(value ?? '').trim().normalize('NFC').toLowerCase();
+  const uids = new Set();
+  const codes = new Set();
+  for (const entry of Object.values(blacklist.entries)) {
+    if (effectiveStatus(entry, now) !== 'locked') continue;
+    uids.add(uidKey(entry.uid));
+    if (entry.codeName) codes.add(codeKey(entry.codeName));
+  }
+  if (!uids.size) return () => false;
+
+  const matches = (player, ids, names) => ids.has(uidKey(player?.playerId)) || names.has(codeKey(player?.playerName));
+  const linkedUids = new Set(uids);
+  const linkedCodes = new Set(codes);
+  // Use the saved UID/code pairs, including those in another custom.
+  for (const team of teams) {
+    for (const player of team.players || []) {
+      if (!matches(player, uids, codes)) continue;
+      if (uidKey(player.playerId)) linkedUids.add(uidKey(player.playerId));
+      if (codeKey(player.playerName)) linkedCodes.add(codeKey(player.playerName));
+    }
+  }
+  return player => matches(player, linkedUids, linkedCodes);
+}
+
+module.exports = {
+  LOCK_TITLE, LOCK_MESSAGE, problem, uidKey, requireUid, entryFields, makeEntry,
+  isBlacklist, effectiveStatus, applyLock, logLock, listBlacklist, lockMatcher
+};

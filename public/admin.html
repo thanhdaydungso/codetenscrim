@@ -10,7 +10,7 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="/"><span class="brand-mark">FF</span><span><b>CỔNG QUẢN LÝ CODE</b></span></a>
-      <div class="nav-actions"><div id="adminCodeMenu" hidden><details class="code-menu"><summary aria-label="Mở menu chức năng"><span class="hamburger" aria-hidden="true"><i></i><i></i><i></i></span></summary><nav class="code-menu-items" aria-label="Chức năng"><a href="/admin">Code tên</a><a href="/logo/">Code logo</a></nav></details></div><a class="button secondary" href="/">TRANG CHỦ</a><button id="logoutButton" class="button danger" type="button" hidden>ĐĂNG XUẤT</button></div>
+      <div class="nav-actions"><div id="adminCodeMenu" hidden><details class="code-menu"><summary aria-label="Mở menu chức năng"><span class="hamburger" aria-hidden="true"><i></i><i></i><i></i></span></summary><nav class="code-menu-items" aria-label="Chức năng"><a href="/admin">Code tên</a><a href="/logo/">Code logo</a><a href="/admin/blacklist">Blacklist</a></nav></details></div><a class="button secondary" href="/">TRANG CHỦ</a><button id="logoutButton" class="button danger" type="button" hidden>ĐĂNG XUẤT</button></div>
     </div>
   </header>
 
@@ -80,7 +80,80 @@
         </section>
       </div>
     </section>
+    <section id="blacklistDashboard" hidden>
+      <div class="section-heading compact">
+        <div><h1>BLACKLIST</h1><p>Quản lý tài khoản vi phạm</p></div>
+        <button id="refreshBlacklist" class="button secondary" type="button">LÀM MỚI</button>
+      </div>
+      <div id="blacklistNotice" class="notice" role="status"></div>
+      <div class="stats-grid blacklist-stats">
+        <div class="stat"><b id="blacklistTotal">0</b><span>Tổng tài khoản</span></div>
+        <div class="stat"><b id="blacklistHack">0</b><span>Hack/Cheat</span></div>
+        <div class="stat"><b id="blacklistRoomKick">0</b><span>Đá phòng</span></div>
+      </div>
+      <div class="blacklist-layout">
+        <div class="blacklist-forms">
+          <section class="panel">
+            <div class="panel-head"><h2 id="blacklistFormTitle">Thêm tài khoản</h2></div>
+            <form id="blacklistEntryForm" class="blacklist-form">
+              <div class="field"><label for="blacklistUid">UID FREE FIRE *</label><input id="blacklistUid" name="uid" required inputmode="numeric" pattern="[0-9]{1,64}" maxlength="64" autocomplete="off"></div>
+              <div class="field"><label for="blacklistCode">CODE TÊN HIỆN TẠI</label><input id="blacklistCode" name="codeName" maxlength="50"></div>
+              <div class="field"><label for="blacklistCharacter">TÊN NHÂN VẬT HIỆN TẠI</label><input id="blacklistCharacter" name="characterName" maxlength="100"></div>
+              <div class="field"><label for="blacklistCategory">LOẠI VI PHẠM *</label><select id="blacklistCategory" name="category" required><option value="hack">Hack/Cheat</option><option value="room-kick">Đá phòng</option><option value="other">Vi phạm khác</option></select></div>
+              <div class="field"><label for="blacklistReason">LÝ DO VI PHẠM *</label><input id="blacklistReason" name="reason" maxlength="300" required></div>
+              <div class="field"><label for="blacklistNote">GHI CHÚ</label><textarea id="blacklistNote" name="note" maxlength="2000" rows="2"></textarea></div>
+              <div class="field"><label for="blacklistEvidence">BẰNG CHỨNG</label><textarea id="blacklistEvidence" name="evidence" maxlength="4000" rows="2" placeholder="Liên kết hoặc mô tả bằng chứng"></textarea></div>
+              <div class="actions">
+                <button id="saveBlacklistEntry" class="button primary" type="submit">THÊM NGHI VẤN</button>
+                <button id="cancelBlacklistEdit" class="button secondary" type="button" hidden>HỦY SỬA</button>
+              </div>
+            </form>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>Nhập hàng loạt</h2></div>
+            <form id="blacklistImportForm" class="blacklist-form">
+              <div class="field"><label for="blacklistText">DANH SÁCH UID</label><textarea id="blacklistText" name="text" rows="4" maxlength="350000" spellcheck="false" placeholder="Mỗi dòng một UID"></textarea></div>
+              <div class="field">
+                <label for="blacklistFile">TỆP TXT, CSV HOẶC EXCEL</label>
+                <input id="blacklistFile" type="file" accept=".txt,.csv,.xls,.xlsx" aria-describedby="blacklistImportHelp">
+                <small id="blacklistImportHelp">Tối đa 2 MB và 5.000 UID. Dùng cột có tiêu đề UID hoặc cột đầu tiên. Định dạng Văn bản trong Excel để giữ đủ chữ số.</small>
+              </div>
+              <div class="field"><label for="blacklistImportCategory">LOẠI VI PHẠM *</label><select id="blacklistImportCategory" name="category" required><option value="hack">Hack/Cheat</option><option value="room-kick">Đá phòng</option><option value="other">Vi phạm khác</option></select></div>
+              <div class="field"><label for="blacklistImportReason">LÝ DO VI PHẠM *</label><input id="blacklistImportReason" name="reason" maxlength="300" required></div>
+              <button class="button primary" type="submit">NHẬP DANH SÁCH NGHI VẤN</button>
+            </form>
+          </section>
+        </div>
+        <div class="blacklist-records">
+          <section class="panel">
+            <div class="panel-head"><h2>Danh sách tài khoản</h2></div>
+            <div class="panel-body blacklist-form">
+              <div class="field"><label for="blacklistSearch">TÌM TÀI KHOẢN</label><input id="blacklistSearch" type="search" placeholder="UID, code tên, tên nhân vật…"></div>
+              <form id="blacklistLockForm" class="blacklist-form blacklist-card" hidden>
+                <h3 id="blacklistLockTitle">Xác minh và khóa tài khoản</h3>
+                <div class="field"><label for="blacklistLockType">THỜI HẠN KHÓA</label><select id="blacklistLockType"><option value="permanent">Vĩnh viễn</option><option value="temporary">Có thời hạn</option></select></div>
+                <div class="field" id="blacklistExpiryField" hidden><label for="blacklistExpiry">HẾT HẠN (GIỜ ĐỊA PHƯƠNG)</label><input id="blacklistExpiry" type="datetime-local"></div>
+                <div class="actions">
+                  <button class="button danger" type="submit">XÁC NHẬN KHÓA</button>
+                  <button id="cancelBlacklistLock" class="button secondary" type="button">HỦY</button>
+                </div>
+              </form>
+              <div id="blacklistEntries" class="blacklist-form"></div>
+              <button id="moreBlacklistEntries" class="button secondary" type="button" hidden>XEM THÊM TÀI KHOẢN</button>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>Lịch sử khóa và mở khóa</h2></div>
+            <div class="panel-body blacklist-form">
+              <div id="blacklistHistory" class="blacklist-form"></div>
+              <button id="moreBlacklistHistory" class="button secondary" type="button" hidden>XEM THÊM LỊCH SỬ</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
   </main>
   <script src="/admin.js" defer></script>
+  <script src="/admin-blacklist.js" defer></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 'use strict';
 const { AsyncLocalStorage } = require('node:async_hooks');
+const { isBlacklist } = require('./blacklist');
 
 class SupabaseStorage {
   constructor({ url, secret, fetchImpl = fetch }) {
@@ -52,6 +53,9 @@ class SupabaseStorage {
   validate(state) {
     if (!state || !Array.isArray(state.customs) || !Array.isArray(state.teams) || !Number.isSafeInteger(state.revision)) {
       throw Object.assign(new Error('Dữ liệu Supabase chưa khởi tạo hoặc không hợp lệ.'), { status: 503 });
+    }
+    if (!isBlacklist(state.blacklist)) {
+      throw Object.assign(new Error('Chưa có dữ liệu Blacklist. Chạy bản mới nhất của supabase/schema.sql trong SQL Editor.'), { status: 503 });
     }
     return state;
   }
