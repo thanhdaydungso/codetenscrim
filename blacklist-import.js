@@ -1,6 +1,6 @@
 'use strict';
 
-const { problem, requireUid } = require('./blacklist');
+const { problem, requireUid, uidKey } = require('./blacklist');
 
 const MAX_FILE_BYTES = 2_000_000;
 const MAX_UIDS = 5000;
@@ -70,4 +70,30 @@ function importUids(body) {
   });
 }
 
-module.exports = { importUids };
+function parseCodeList(text) {
+  if (typeof text !== 'string' || text.length > 575_000) {
+    throw problem(400, 'Danh sách UID và code tên quá dài hoặc không hợp lệ.');
+  }
+  const rows = text.split(/\r\n?|\n/);
+  const entries = new Map();
+  let count = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    const line = rows[index].trim();
+    if (!line) continue;
+    const [, uid, codeName] = line.match(/^(\d{1,64})[ \t]+(.+)$/u) || [];
+    if (!uid || codeName.length > 50 || /[\u0000-\u001F\u007F<>]/u.test(codeName)) {
+      throw problem(400, `Dòng ${index + 1}: nhập UID, dấu cách và code tên (tối đa 50 ký tự).`);
+    }
+    const key = uidKey(uid);
+    if (entries.has(key) && entries.get(key).codeName !== codeName) {
+      throw problem(400, `Dòng ${index + 1}: UID ${uid} có hai code tên khác nhau.`);
+    }
+    count += 1;
+    if (count > MAX_UIDS) throw problem(400, `Mỗi lần nhập tối đa ${MAX_UIDS} dòng UID.`);
+    if (!entries.has(key)) entries.set(key, { uid, codeName });
+  }
+  if (!entries.size) throw problem(400, 'Hãy dán danh sách UID và code tên.');
+  return entries;
+}
+
+module.exports = { importUids, parseCodeList };

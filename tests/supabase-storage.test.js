@@ -28,6 +28,12 @@ const mock = http.createServer(async (req, res) => {
   if (args.expected_revision !== cloudState.revision) return reply(400, {message: 'SCRIM_CONFLICT'});
   if (name === 'scrim_write') {
     if (args.collection === 'customs' && cloudState.customs.some(old => !args.items.some(item => item.id === old.id))) return reply(400, {message: 'SCRIM_CUSTOM_DELETE_FORBIDDEN'});
+    if (args.collection === 'blacklist-apply') {
+      if (!Array.isArray(args.items.teams) || !args.items.blacklist) return reply(400, {message: 'SCRIM_INVALID_COLLECTION'});
+      backups.push({label:'blacklist-quick-apply', state:clone(cloudState)});
+      cloudState = {...cloudState, ...args.items, revision: cloudState.revision + 1};
+      return reply(200, cloudState);
+    }
     cloudState = {...cloudState, [args.collection]: args.items, revision: cloudState.revision + 1};
     return reply(200, cloudState);
   }
@@ -114,8 +120,24 @@ async function start(dataDir, cloudUrl) {
     assert.equal(result.status, 201);
     result = await admin('/api/admin/blacklist/123456789/lock', 'POST', {expiresAt:null});
     assert.equal(result.status, 200);
+    const beforeApply = cloudState.revision;
+    result = await admin('/api/admin/blacklist/quick-apply', 'POST', {text:'123456789 ĐÁ PHÒNG\n234567890 TUẤT'});
+    assert.equal(result.status, 200);
+    assert.equal(cloudState.revision, beforeApply + 1, 'Quick apply must write both collections in one revision');
+    assert.equal(backups.find(item => item.label === 'blacklist-quick-apply').state.teams[0].players[0].playerName, 'CLOUD.PLAYER');
+    assert.equal(cloudState.blacklist.entries['234567890'].status, 'verified');
+    const ynCodes = cloudState.teams.filter(item => item.customId === 'YN').flatMap(item => item.players);
+    assert.deepEqual(ynCodes, [
+      {playerId:'123456789', playerName:'ĐÁ PHÒNG'},
+      {playerId:'234567890', playerName:'TUẤT'}
+    ]);
     assert(!fs.existsSync(path.join(dataDir, 'submissions.json')), 'Cloud writes must not require local data files');
     await stop();
+    cloudState.blacklist.entries['345678901'] = {
+      uid:'345678901', codeName:'LEGACY CODE', category:'other', reason:'Legacy cloud entry',
+      status:'suspected', expiresAt:null, addedAt:new Date().toISOString(), updatedAt:new Date().toISOString()
+    };
+    cloudState.revision += 1;
     // A stale deployment file must never overwrite existing Supabase data.
     fs.writeFileSync(path.join(dataDir, 'customs.json'), '[]');
     fs.writeFileSync(path.join(dataDir, 'submissions.json'), '[]');
@@ -123,12 +145,20 @@ async function start(dataDir, cloudUrl) {
     result = await fetch(appUrl + '/api/customs');
     assert((await result.json()).data.some(item => item.id === custom.id));
     assert.equal(cloudState.teams[0].editToken, team.editToken);
+    const migratedYnTeam = cloudState.teams.find(item => item.customId === 'YN' && item.players[0].playerId === '345678901');
+    assert.equal(migratedYnTeam.players[0].playerName, 'LEGACY CODE');
+    assert.equal(cloudState.blacklist.entries['345678901'].ynSynced, true);
+    result = await fetch(appUrl + '/api/submissions/' + migratedYnTeam.editToken, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({teamName:migratedYnTeam.teamName, players:[{playerId:'345678901',playerName:'PLAYER CHANGE'}]})
+    });
+    assert.equal(result.status, 423, 'YN must protect a code set by Admin before global verification');
     result = await fetch(appUrl + '/api/submissions/' + team.editToken, {
       method:'PUT', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({teamName:'CLOUD TEAM', players:[{playerId:'987654321', playerName:'CLOUD.REPLACE'}]})
     });
     assert.equal(result.status, 423, 'Cloud Blacklist must still protect the saved team after restart');
-    assert.equal(cloudState.teams[0].players[0].playerName, 'CLOUD.PLAYER');
+    assert.equal(cloudState.teams[0].players[0].playerName, 'ĐÁ PHÒNG');
     const relogin = await fetch(appUrl + '/api/admin/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'test-admin'})});
     const nextCookie = relogin.headers.get('set-cookie').split(';')[0];
     const before = clone(cloudState.customs);
@@ -136,7 +166,7 @@ async function start(dataDir, cloudUrl) {
     assert.equal(result.status, 403);
     result = await fetch(appUrl + '/api/admin/customs/' + custom.id + '/teams', {method:'DELETE',headers:{Cookie:nextCookie}});
     assert.equal(result.status, 405);
-    assert.equal(cloudState.teams.length, 1);
+    assert.equal(cloudState.teams.filter(item => item.customId === custom.id).length, 1);
     assert.equal(cloudState.teams[0].id, team.id);
     assert.deepEqual(cloudState.customs, before);
     assert(!backups.some(item => item.label.startsWith('clear-custom-')), 'Disabled reset created a backup');
@@ -144,7 +174,7 @@ async function start(dataDir, cloudUrl) {
     result = await fetch(appUrl + '/api/customs');
     assert.equal(result.status, 503, 'Cloud errors must not fall back to local JSON');
     assert.deepEqual(cloudState.customs, before);
-    console.log('PASS supabase-storage: cloud persistence/export, restart, disabled reset, snapshot, concurrent writes, failures.');
+    console.log('PASS supabase-storage: cloud persistence/export, YN backfill and protection, restart, disabled reset, concurrent writes and failures.');
   } finally {
     offline = false; await stop();
     await new Promise(resolve => mock.close(resolve));

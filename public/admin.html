@@ -94,10 +94,21 @@
       <div class="blacklist-layout">
         <div class="blacklist-forms">
           <section class="panel">
+            <div class="panel-head"><h2>Đổi code và khóa hàng loạt</h2></div>
+            <form id="blacklistQuickForm" class="blacklist-form">
+              <div class="field">
+                <label for="blacklistQuickInput">UID VÀ CODE TÊN</label>
+                <textarea id="blacklistQuickInput" name="text" required rows="5" maxlength="575000" spellcheck="false" aria-describedby="blacklistQuickHelp" placeholder="123456789 CODE MẪU&#10;987654321 ĐÁ PHÒNG"></textarea>
+                <small id="blacklistQuickHelp">Mỗi dòng gồm UID, dấu cách và code tên. Hệ thống cập nhật các custom đã có UID, thêm UID còn thiếu vào YN và khóa ngay.</small>
+              </div>
+              <button class="button primary" type="submit">ÁP DỤNG VÀ KHÓA</button>
+            </form>
+          </section>
+          <section class="panel">
             <div class="panel-head"><h2 id="blacklistFormTitle">Thêm tài khoản</h2></div>
             <form id="blacklistEntryForm" class="blacklist-form">
               <div class="field"><label for="blacklistUid">UID FREE FIRE *</label><input id="blacklistUid" name="uid" required inputmode="numeric" pattern="[0-9]{1,64}" maxlength="64" autocomplete="off"></div>
-              <div class="field"><label for="blacklistCode">CODE TÊN HIỆN TẠI</label><input id="blacklistCode" name="codeName" maxlength="50"></div>
+              <div class="field"><label for="blacklistCode">CODE TÊN HIỆN TẠI</label><input id="blacklistCode" name="codeName" maxlength="50" aria-describedby="blacklistCodeHelp"><small id="blacklistCodeHelp">Nếu điền code tên, code được lưu trong custom YN.</small></div>
               <div class="field"><label for="blacklistCharacter">TÊN NHÂN VẬT HIỆN TẠI</label><input id="blacklistCharacter" name="characterName" maxlength="100"></div>
               <div class="field"><label for="blacklistCategory">LOẠI VI PHẠM *</label><select id="blacklistCategory" name="category" required><option value="hack">Hack/Cheat</option><option value="room-kick">Đá phòng</option><option value="other">Vi phạm khác</option></select></div>
               <div class="field"><label for="blacklistReason">LÝ DO VI PHẠM *</label><input id="blacklistReason" name="reason" maxlength="300" required></div>

@@ -12,7 +12,7 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
   assert(browserPath,'Set UI_BROWSER to a Chromium executable');
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'code-web-ui-'));
   const data=path.join(temp,'data');fs.mkdirSync(data);
-  fs.writeFileSync(path.join(data,'customs.json'),JSON.stringify([{id:'MP',name:'MP',teamRegion:'SCRIM MP',color:'#30F708',locked:false},{id:'HV',name:'HV',teamRegion:'SCRIM HV',color:'#FFFFFF',locked:false}]));
+  fs.writeFileSync(path.join(data,'customs.json'),JSON.stringify([{id:'MP',name:'MP',teamRegion:'SCRIM MP',color:'#30F708',locked:false},{id:'HV',name:'HV',teamRegion:'SCRIM HV',color:'#FFFFFF',locked:false},{id:'YN',name:'YN',teamRegion:'SCRIM YN',color:'#FFFFFF',locked:false}]));
   const port=await freePort(),debug=await freePort(),base='http://127.0.0.1:'+port;
   const server=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:String(port),DATA_DIR:data,DATA_BACKEND:'json',ADMIN_KEY:'ui-test-secret'},stdio:'ignore',windowsHide:true});
   let browser,ws;
@@ -33,7 +33,7 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     async function go(route,ready){await send('Page.navigate',{url:base+route});await until(()=>evaluate('location.pathname === '+JSON.stringify(route)+' && !!('+ready+')'),'page '+route);await delay(250);}
     async function screenshot(name){await delay(800);const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});fs.writeFileSync(path.join(temp,name+'.png'),Buffer.from(shot.data,'base64'));}
     async function fits(){assert(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),'Horizontal overflow at '+await evaluate('location.pathname'));}
-    await size(1440,1000);await go('/','document.querySelectorAll(".custom-card").length===2');await fits();await screenshot('home-desktop');
+    await size(1440,1000);await go('/','document.querySelectorAll(".custom-card").length===3');await fits();await screenshot('home-desktop');
     assert(await evaluate('document.querySelector(".hero h1") === null'),'Removed hero headline is still visible');
     assert.equal(await evaluate('getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()'),'#0071e3');
     assert(await evaluate('!document.querySelector(".hero-guide") && !!document.querySelector("#heroSculpture")'));
@@ -41,7 +41,7 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await evaluate('scrollTo({top:0,behavior:"instant"})');
     await evaluate('document.querySelector("#customSearch").value="mp";document.querySelector("#customSearch").dispatchEvent(new Event("input"));');assert.equal(await evaluate('document.querySelectorAll(".custom-card").length'),1);
     await evaluate('document.querySelector("[data-status-filter=locked]").click()');assert(await evaluate('document.querySelector(".empty-state").textContent.includes("Không tìm")'));
-    await size(390,844);await go('/','document.querySelectorAll(".custom-card").length===2');await fits();await screenshot('home-mobile');
+    await size(390,844);await go('/','document.querySelectorAll(".custom-card").length===3');await fits();await screenshot('home-mobile');
     await go('/custom/MP','document.querySelectorAll(".member-row").length===1');await fits();await screenshot('custom-mobile');
     await evaluate('document.querySelector("#addMember").click()');assert.equal(await evaluate('document.querySelectorAll(".member-row").length'),2);
     await size(1440,1000);await go('/admin','!!document.querySelector("#loginForm")');
@@ -60,7 +60,7 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await size(390,844);await fits();await screenshot('admin-mobile');
     assert(await evaluate('Array.from(document.querySelectorAll("#adminCodeMenu a")).some(a=>a.getAttribute("href")==="/admin/blacklist")'),'Admin navigation needs the Blacklist link');
     await size(1440,1000);await go('/admin/blacklist','!document.querySelector("#blacklistDashboard").hidden');
-    await evaluate('document.querySelector("#blacklistUid").value="123456789";document.querySelector("#blacklistReason").value="Kiểm tra giao diện";document.querySelector("#blacklistCode").value="SMOKE.PLAYER";document.querySelector("#blacklistEntryForm").requestSubmit()');
+    await evaluate('document.querySelector("#blacklistUid").value="123456789";document.querySelector("#blacklistReason").value="Kiểm tra giao diện";document.querySelector("#blacklistEntryForm").requestSubmit()');
     await until(()=>evaluate('document.querySelector("#blacklistEntries .status")?.textContent==="Nghi vấn"'),'Blacklist entry');
     await evaluate('document.querySelector("[data-blacklist-action=lock]").click();document.querySelector("#blacklistLockForm").requestSubmit()');
     await until(()=>evaluate('document.querySelector("#blacklistEntries .status.locked") && document.querySelector("#blacklistHistory").textContent.includes("Khóa")'),'Blacklist verification');
@@ -79,9 +79,20 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     assert.equal(await evaluate('fetch("/api/admin/blacklist/123456789/unlock",{method:"POST"}).then(r=>r.status)'),200);
     await evaluate('document.querySelector("#checkRenameLock").click()');
     await until(()=>evaluate('document.querySelector("#renameLockNotice").hidden && !document.querySelector("#updateButton").disabled && !document.querySelector(".player-name").readOnly'),'unlocked account UI');
+    await go('/admin/blacklist','!document.querySelector("#blacklistDashboard").hidden');
+    await evaluate('document.querySelector("#blacklistQuickInput").value="123456789 ĐÁ PHÒNG";document.querySelector("#blacklistQuickForm").requestSubmit();');
+    await until(()=>evaluate('document.querySelector("#blacklistNotice").textContent.includes("Đã thêm 1 UID vào custom YN")'),'quick apply confirmation');
+    await go('/custom/YN','document.querySelectorAll(".member-row").length===1');
+    await evaluate('document.querySelector("#editPlayerId").value="123456789";document.querySelector("#loadEdit").click();');
+    await until(()=>evaluate('document.querySelector(".player-name").value==="ĐÁ PHÒNG" && document.querySelector("#updateButton").disabled && !document.querySelector("#renameLockNotice").hidden'),'quick apply updates and locks saved name');
+    assert.equal(await evaluate('fetch("/api/admin/blacklist/777777777/lock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresAt:null})}).then(response=>response.status)'),200);
+    await evaluate('document.querySelector("#editPlayerId").value="777777777";document.querySelector("#loadEdit").click();');
+    await until(()=>evaluate('document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").placeholder==="Chưa có code tên" && document.querySelector("#updateButton").disabled'),'UID-only Blacklist lookup in YN');
+    await evaluate('document.querySelector("#checkRenameLock").click()');
+    await until(()=>evaluate('!document.querySelector("#loadEdit").disabled && document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").readOnly'),'UID-only lookup stays read-only');
     if(blacklistOnly){
       assert.deepEqual(errors,[],'Browser runtime errors');
-      console.log('PASS UI Blacklist: desktop/mobile, Admin navigation, verification, TXT import and deduplication, red lock banner, disabled controls and unlock.');
+      console.log('PASS UI Blacklist: desktop/mobile, Admin navigation, verification, TXT import, quick apply into YN, red lock banner and unlock.');
       console.log('Screenshots: '+temp);
       return;
     }
@@ -120,7 +131,7 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     assert.equal(await evaluate('document.querySelector("#copyBoardLink").disabled'),true);
     await fits();await screenshot('logo-backup-restored-mobile');
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});assert.equal(await evaluate('getComputedStyle(document.querySelector("main")).animationName'),'none');
-    await go('/','document.querySelectorAll(".custom-card").length===2');
+    await go('/','document.querySelectorAll(".custom-card").length===3');
     const still=await evaluate('document.querySelector("#heroSculpture").toDataURL()');
     await delay(180);
     assert.equal(await evaluate('document.querySelector("#heroSculpture").toDataURL()'),still,'Sculpture moved with reduced motion enabled');

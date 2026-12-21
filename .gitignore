@@ -5,3 +5,6 @@ node_modules/
 .test-supabase-*/
 data/blacklist.json
 data/blacklist.json.*.tmp
+data/blacklist-apply.pending.json
+data/blacklist-apply.pending.json.*.tmp
+data/backups/*-blacklist-quick-apply-*.json

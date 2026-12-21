@@ -6,6 +6,7 @@ const notice = $('#notice');
 let currentCustom = null;
 let config = { maxPlayersPerTeam: 6 };
 let activeEditToken = '';
+let blacklistLookupOnly = false;
 let busy = false;
 let renameLocked = false;
 let lockedTeam = false;
@@ -74,14 +75,14 @@ function setRenameState(locked, teamLocked = false) {
 function updateFormButtons() {
   const disabled = busy || renameLocked;
   $('#submitButton').disabled = disabled || Boolean(currentCustom?.locked);
-  $('#updateButton').disabled = disabled;
+  $('#updateButton').disabled = disabled || blacklistLookupOnly;
 }
 
 async function checkRenameState(version) {
   if (!currentCustom) return;
   try {
     const { data } = await api('/api/submissions/rename-status', {
-      method: 'POST', body: JSON.stringify({ players: collectTeam().players, editToken: activeEditToken })
+      method: 'POST', body: JSON.stringify({ customId: currentCustom.id, players: collectTeam().players, editToken: activeEditToken })
     });
     if (version === checkVersion) setRenameState(data.renameLocked, data.teamLocked);
   } catch (error) {
@@ -177,6 +178,7 @@ async function submit(isUpdate) {
     });
     if (!isUpdate) {
       activeEditToken = result.data.editToken;
+      blacklistLookupOnly = false;
       $('#editPlayerId').value = team.players[0].playerId;
       showNotice(result.message);
     } else showNotice(result.message);
@@ -197,7 +199,9 @@ async function submit(isUpdate) {
 async function loadEdit() {
   if (busy || !currentCustom) return;
   const playerId = $('#editPlayerId').value.trim();
-  if (!/^\d+$/.test(playerId) || !Number.isSafeInteger(Number(playerId))) return showNotice('ID game không hợp lệ.', 'bad');
+  if (!/^\d{1,64}$/.test(playerId) || (currentCustom.id !== 'YN' && !Number.isSafeInteger(Number(playerId)))) {
+    return showNotice('ID game không hợp lệ.', 'bad');
+  }
   busy = true;
   checkVersion += 1;
   updateFormButtons();
@@ -205,15 +209,20 @@ async function loadEdit() {
   try {
     const result = await api('/api/submissions/lookup', { method: 'POST', body: JSON.stringify({ customId: currentCustom.id, playerId }) });
     checkVersion += 1;
-    activeEditToken = result.data.editToken;
+    activeEditToken = result.data.editToken || '';
+    blacklistLookupOnly = Boolean(result.data.blacklistOnly);
     $('#teamName').value = result.data.team.teamName;
     memberList.innerHTML = '';
     result.data.team.players.forEach(addMember);
+    if (blacklistLookupOnly && !result.data.team.players[0].playerName) {
+      memberList.querySelector('.player-name').placeholder = 'Chưa có code tên';
+    }
     setRenameState(result.data.renameLocked, result.data.renameLocked);
     if (result.data.renameLocked) {
       notice.className = 'notice';
       $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } else showNotice('Đã tải thông tin đội. Bạn có thể chỉnh sửa rồi bấm “Cập nhật thông tin”.');
+    } else if (blacklistLookupOnly) showNotice(result.message + ' UID này chưa có đội đã lưu trong YN.');
+    else showNotice('Đã tải thông tin đội. Bạn có thể chỉnh sửa rồi bấm “Cập nhật thông tin”.');
   } catch (error) {
     if (!lockedTeam) activeEditToken = '';
     if (error.code === 'RENAME_LOCKED') {
@@ -242,7 +251,10 @@ $('#parseQuick').addEventListener('click', parseQuick);
 $('#teamForm').addEventListener('submit', event => { event.preventDefault(); submit(false); });
 $('#updateButton').addEventListener('click', () => submit(true));
 $('#loadEdit').addEventListener('click', loadEdit);
-$('#checkRenameLock').addEventListener('click', () => checkRenameState(++checkVersion));
+$('#checkRenameLock').addEventListener('click', () => {
+  if (blacklistLookupOnly) loadEdit();
+  else checkRenameState(++checkVersion);
+});
 
 (async function init() {
   const id = customIdFromUrl();

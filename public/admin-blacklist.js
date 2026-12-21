@@ -64,6 +64,7 @@ function renderBlacklistHistory() {
     return `<article class="blacklist-card">
       <p><strong>${label} · UID ${escapeHtml(event.uid)}</strong></p>
       <p>${escapeHtml(event.actor)} · ${escapeHtml(formatDate(event.at))}</p>
+      ${event.codeName ? `<p>Code tên · ${escapeHtml(event.codeName)}</p>` : ''}
       ${event.action === 'locked' ? `<p>Thời hạn khóa · ${escapeHtml(time)}</p>` : ''}
       <p>${escapeHtml(event.reason)}</p>
     </article>`;
@@ -135,6 +136,7 @@ function clearBlacklistView() {
   historyLimit = 25;
   setBlacklistEditor();
   setBlacklistLockForm();
+  $('#blacklistQuickForm').reset();
   $('#blacklistImportForm').reset();
   $('#blacklistSearch').value = '';
   $('#blacklistNotice').className = 'notice';
@@ -171,6 +173,17 @@ $('#blacklistEntryForm').addEventListener('submit', event => {
       method: uid ? 'PUT' : 'POST', body: JSON.stringify(fields)
     });
     setBlacklistEditor();
+    return result;
+  });
+});
+
+$('#blacklistQuickForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const text = form.elements.text.value;
+  runBlacklistAction(event.submitter || form.querySelector('[type=submit]'), async () => {
+    const result = await api(blacklistApi + '/quick-apply', { method: 'POST', body: JSON.stringify({ text }) });
+    if (form.elements.text.value === text) form.reset();
     return result;
   });
 });
