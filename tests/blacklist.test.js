@@ -178,9 +178,10 @@ async function run() {
     const quick = ADMIN + '/quick-apply';
     await expect(400, quick, 'POST', {text:'20001 ĐÁ PHÒNG\n20003'}, true);
     await expect(400, quick, 'POST', {text:'20001 ĐÁ PHÒNG\n020001 CODE KHÁC'}, true);
+    await expect(400, quick, 'POST', {text:'20001 ĐÁ PHÒNG\n90071992547409931 UID DÀI'}, true);
     assert.equal(await fs.readFile(teamPath, 'utf8'), teamsBeforeQuickApply);
-    const batch = { text: '20001 ĐÁ PHÒNG\r\n020001 ĐÁ PHÒNG\r\n20003 TUẤT' };
-    assert.deepEqual(await expect(200, quick, 'POST', batch, true), {uidCount:2, teamCount:2, customCount:2, missingCount:1});
+    const batch = { text: '20001 ĐÁ PHÒNG\r\n020001 ĐÁ PHÒNG\r\n20003 TUẤT\r\n20007 TUẤT' };
+    assert.deepEqual(await expect(200, quick, 'POST', batch, true), {uidCount:3, teamCount:2, customCount:2, ynAddedCount:2});
     const lockedYn = await expect(200, PUBLIC + '/' + yn.editToken);
     assert.equal(lockedYn.renameLocked, true);
     assert.deepEqual(lockedYn.team.players, [
@@ -190,14 +191,22 @@ async function run() {
     assert.equal((await expect(200, PUBLIC + '/' + sameLabel.editToken)).renameLocked, false);
     await expect(200, PUBLIC + '/' + sameLabel.editToken, 'PUT', teamPayload('HV', 'Đội có nhãn giống', ['20002', 'HV.ĐỔI']));
     await denied(PUBLIC + '/' + yn.editToken, 'PUT', teamPayload('YN', 'Đội áp dụng nhanh', ['20005', 'GIỮ NGUYÊN']));
-    await denied(PUBLIC, 'POST', teamPayload('HV', 'UID chưa có đội', ['20003', 'CODE MỚI']));
+    await denied(PUBLIC, 'POST', teamPayload('HV', 'UID tự thêm ở YN', ['20003', 'CODE MỚI']));
     const exportYn = await call('/api/admin/export/YN', 'GET', undefined, true);
-    assert.equal(exportYn.result.PlayerNameList.find(player => player.PlayerID === 20001).PlayerNameOverwrite, 'ĐÁ PHÒNG');
+    const exportedCodes = new Map(exportYn.result.PlayerNameList.map(player => [player.PlayerID, player.PlayerNameOverwrite]));
+    assert.equal(exportedCodes.get(20001), 'ĐÁ PHÒNG');
+    assert.equal(exportedCodes.get(20003), 'TUẤT');
+    assert.equal(exportedCodes.get(20007), 'TUẤT');
+    const ynNew = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN', playerId:'020003'});
+    assert.equal(ynNew.renameLocked, true);
+    assert.equal(ynNew.team.players[0].playerName, 'TUẤT');
+    const ynSecond = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN', playerId:'20007'});
+    assert.notEqual(ynNew.team.id, ynSecond.team.id, 'An automatically added UID must be independently editable after unlock');
     const afterQuickApply = await expect(200, ADMIN, 'GET', undefined, true);
     assert.equal(afterQuickApply.entries.find(item => item.uid === '20001').evidence, offense.evidence);
     assert.equal(afterQuickApply.entries.find(item => item.uid === '20001').category, 'room-kick');
     assert(afterQuickApply.history.some(item => item.uid === '20003' && item.via === 'quick-apply'));
-    assert.equal((await expect(200, quick, 'POST', batch, true)).teamCount, 0);
+    assert.deepEqual(await expect(200, quick, 'POST', batch, true), {uidCount:3, teamCount:0, customCount:0, ynAddedCount:0});
     assert.equal((await expect(200, ADMIN, 'GET', undefined, true)).history.length, afterQuickApply.history.length);
 
     // Simulate a restart between the two offline data writes.
@@ -213,7 +222,19 @@ async function run() {
     assert((await fs.readdir(path.join(dir, 'backups'))).some(file => file.endsWith('blacklist-quick-apply-submissions.json')));
     await expect(200, ADMIN + '/20001/unlock', 'POST', undefined, true);
     await expect(200, PUBLIC + '/' + yn.editToken, 'PUT', teamPayload('YN', 'Đội áp dụng nhanh', ['20001', 'YN.TỰ ĐỔI']));
-    console.log('PASS Blacklist: Admin authorization, UID/code locks, TXT/CSV/XLS/XLSX, expiry, history, quick apply across customs, shared labels, export and offline recovery.');
+    await expect(200, ADMIN + '/20003/unlock', 'POST', undefined, true);
+    await expect(200, PUBLIC + '/' + ynNew.editToken, 'PUT', teamPayload('YN', ynNew.team.teamName, ['20003', 'MỞ KHÓA']));
+    assert.equal((await expect(200, PUBLIC + '/' + ynSecond.editToken)).renameLocked, true);
+
+    const manual = { ...offense, uid:'20006', codeName:'CODE THỦ CÔNG' };
+    await expect(201, ADMIN, 'POST', manual, true);
+    const manualYn = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN', playerId:'20006'});
+    assert.equal(manualYn.team.players[0].playerName, manual.codeName);
+    assert.equal(manualYn.renameLocked, false);
+    await expect(200, ADMIN + '/20006', 'PUT', {...manual, codeName:'CODE SỬA'}, true);
+    assert.equal((await expect(200, PUBLIC + '/' + manualYn.editToken)).team.players[0].playerName, 'CODE SỬA');
+    assert(!(await expect(200, ADMIN, 'GET', undefined, true)).entries.some(entry => entry.uid === '90071992547409931'));
+    console.log('PASS Blacklist: Admin authorization, UID/code locks, TXT/CSV/XLS/XLSX, expiry, history, quick and manual code sync to YN, export, unlock and offline recovery.');
   } finally {
     await stop();
     await fs.rm(dir, { recursive: true, force: true });

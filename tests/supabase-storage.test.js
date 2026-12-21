@@ -126,6 +126,11 @@ async function start(dataDir, cloudUrl) {
     assert.equal(cloudState.revision, beforeApply + 1, 'Quick apply must write both collections in one revision');
     assert.equal(backups.find(item => item.label === 'blacklist-quick-apply').state.teams[0].players[0].playerName, 'CLOUD.PLAYER');
     assert.equal(cloudState.blacklist.entries['234567890'].status, 'verified');
+    const ynCodes = cloudState.teams.filter(item => item.customId === 'YN').flatMap(item => item.players);
+    assert.deepEqual(ynCodes, [
+      {playerId:'123456789', playerName:'ĐÁ PHÒNG'},
+      {playerId:'234567890', playerName:'TUẤT'}
+    ]);
     assert(!fs.existsSync(path.join(dataDir, 'submissions.json')), 'Cloud writes must not require local data files');
     await stop();
     // A stale deployment file must never overwrite existing Supabase data.
@@ -148,7 +153,7 @@ async function start(dataDir, cloudUrl) {
     assert.equal(result.status, 403);
     result = await fetch(appUrl + '/api/admin/customs/' + custom.id + '/teams', {method:'DELETE',headers:{Cookie:nextCookie}});
     assert.equal(result.status, 405);
-    assert.equal(cloudState.teams.length, 1);
+    assert.equal(cloudState.teams.filter(item => item.customId === custom.id).length, 1);
     assert.equal(cloudState.teams[0].id, team.id);
     assert.deepEqual(cloudState.customs, before);
     assert(!backups.some(item => item.label.startsWith('clear-custom-')), 'Disabled reset created a backup');

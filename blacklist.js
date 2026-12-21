@@ -89,7 +89,7 @@ function listBlacklist(blacklist) {
   };
 }
 
-function applyCodeList(blacklist, teams, entries, actor, now) {
+function lockCodeList(blacklist, entries, actor, now) {
   let lockCount = 0;
   for (const [key, { uid, codeName }] of entries) {
     const existing = blacklist.entries[key];
@@ -106,32 +106,7 @@ function applyCodeList(blacklist, teams, entries, actor, now) {
     lockCount += 1;
   }
 
-  const foundUids = new Set();
-  const changedCustoms = new Set();
-  let teamCount = 0;
-  const updatedTeams = teams.map(team => {
-    let changed = false;
-    const players = (team.players || []).map(player => {
-      const key = uidKey(player.playerId);
-      const entry = entries.get(key);
-      if (!entry) return player;
-      foundUids.add(key);
-      if (player.playerName === entry.codeName) return player;
-      changed = true;
-      return { ...player, playerName: entry.codeName };
-    });
-    if (!changed) return team;
-    teamCount += 1;
-    changedCustoms.add(team.customId);
-    return { ...team, players, updatedAt: now };
-  });
-  return {
-    teams: updatedTeams,
-    lockCount,
-    teamCount,
-    customCount: changedCustoms.size,
-    missingCount: entries.size - foundUids.size
-  };
+  return lockCount;
 }
 
 function lockMatcher(blacklist, teams, now = Date.now()) {
@@ -166,5 +141,5 @@ function lockMatcher(blacklist, teams, now = Date.now()) {
 
 module.exports = {
   LOCK_TITLE, LOCK_MESSAGE, problem, uidKey, requireUid, entryFields, makeEntry,
-  isBlacklist, effectiveStatus, applyLock, logLock, listBlacklist, applyCodeList, lockMatcher
+  isBlacklist, effectiveStatus, applyLock, logLock, listBlacklist, lockCodeList, lockMatcher
 };

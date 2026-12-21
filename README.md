@@ -45,10 +45,10 @@ Admin: đăng nhập tại `/api/admin/login`; các API còn lại dùng session
 
 ## Blacklist và khóa đổi code tên
 
-Để đổi code tên và khóa ngay, dán danh sách vào **Đổi code và khóa hàng loạt** rồi bấm **Áp dụng và khóa**. Mỗi dòng có dạng `123456789 ĐÁ PHÒNG`. Hệ thống cập nhật code của UID đó trong mọi custom đã có UID rồi lưu khóa vĩnh viễn theo UID. Các UID chưa có đội vẫn được khóa. Cùng một code tên có thể được gán cho nhiều UID. Có thể mở khóa hoặc đổi thời hạn sau. Mỗi lượt áp dụng có thay đổi lưu một bản sao dữ liệu trước khi ghi.
+Để đổi code tên và khóa ngay, dán danh sách vào **Đổi code và khóa hàng loạt** rồi bấm **Áp dụng và khóa**. Mỗi dòng có dạng `123456789 ĐÁ PHÒNG`. Hệ thống cập nhật các custom đã có UID, thêm UID còn thiếu vào custom YN và khóa vĩnh viễn theo UID. UID mới ở YN vào đội riêng để có thể mở khóa riêng từng tài khoản. Code tên xuất trong JSON của YN và có thể được gán cho nhiều UID. Có thể mở khóa hoặc đổi thời hạn sau. Mỗi lượt áp dụng có thay đổi lưu một bản sao dữ liệu trước khi ghi.
 
 1. Đăng nhập BTC tại `/admin`, mở menu chức năng và chọn **Blacklist**. Tìm theo UID, code tên, tên nhân vật, loại hoặc lý do vi phạm.
-2. Nhập UID Free Fire, loại và lý do vi phạm. Có thể điền code tên đang dùng, tên nhân vật, ghi chú và liên kết hoặc mô tả bằng chứng. Bản ghi mới có trạng thái **Nghi vấn**.
+2. Nhập UID Free Fire, loại và lý do vi phạm. Có thể điền code tên đang dùng, tên nhân vật, ghi chú và liên kết hoặc mô tả bằng chứng. Nếu có code tên, hệ thống lưu vào custom YN. Bản ghi mới có trạng thái **Nghi vấn**.
 3. Chọn **Xác minh / khóa**, đặt thời hạn hoặc giữ **Vĩnh viễn**, rồi chọn **Xác nhận khóa**. Thời hạn hiển thị theo giờ thiết bị. Khi hết hạn, hệ thống tự cho phép đổi code tên trở lại nếu UID và code tên không còn khớp với khóa nào đang áp dụng.
 4. Dùng **Sửa**, **Mở khóa** hoặc **Xóa** tại từng bản ghi. Xóa bản ghi đang khóa cũng mở khóa và ghi lại thao tác. Lịch sử giữ thời điểm, UID, quản trị viên theo mật khẩu quản trị đã dùng, lý do và thời hạn, kể cả sau khi xóa bản ghi.
 
