@@ -42,6 +42,9 @@ class SupabaseStorage {
       if(sqlCode==='22P05')throw Object.assign(new Error('Tên đội hoặc tên bản lưu có ký tự không hợp lệ (22P05). Hãy bỏ ký tự ẩn rồi lưu lại.'),{status:400});
       const conflict = String(detail.message).includes('SCRIM_CONFLICT');
       if(name === 'scrim_logo_board' && detail.code === 'PGRST202') throw Object.assign(new Error('Chạy supabase/logo-boards.sql trong SQL Editor để bật backup logo.'),{status:503});
+      if (name === 'scrim_write' && body.collection === 'blacklist-apply' && detail.message === 'SCRIM_INVALID_COLLECTION') {
+        throw Object.assign(new Error('Chạy lại supabase/schema.sql trong SQL Editor để bật áp dụng Blacklist hàng loạt.'), { status: 503 });
+      }
       const missing = detail.code === 'PGRST202' || detail.code === '42P01';
       const message = conflict ? 'Dữ liệu vừa thay đổi ở phiên khác. Hãy tải lại và thử lại.'
         : missing ? 'Chưa tạo bảng Supabase. Chạy supabase/schema.sql trong SQL Editor.'

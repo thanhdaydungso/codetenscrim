@@ -94,6 +94,17 @@
       <div class="blacklist-layout">
         <div class="blacklist-forms">
           <section class="panel">
+            <div class="panel-head"><h2>Đổi code và khóa hàng loạt</h2></div>
+            <form id="blacklistQuickForm" class="blacklist-form">
+              <div class="field">
+                <label for="blacklistQuickInput">UID VÀ CODE TÊN</label>
+                <textarea id="blacklistQuickInput" name="text" required rows="5" maxlength="575000" spellcheck="false" aria-describedby="blacklistQuickHelp" placeholder="123456789 CODE MẪU&#10;987654321 ĐÁ PHÒNG"></textarea>
+                <small id="blacklistQuickHelp">Mỗi dòng gồm UID, dấu cách và code tên. Code được cập nhật ở mọi custom đã có UID đó và khóa ngay.</small>
+              </div>
+              <button class="button primary" type="submit">ÁP DỤNG VÀ KHÓA</button>
+            </form>
+          </section>
+          <section class="panel">
             <div class="panel-head"><h2 id="blacklistFormTitle">Thêm tài khoản</h2></div>
             <form id="blacklistEntryForm" class="blacklist-form">
               <div class="field"><label for="blacklistUid">UID FREE FIRE *</label><input id="blacklistUid" name="uid" required inputmode="numeric" pattern="[0-9]{1,64}" maxlength="64" autocomplete="off"></div>

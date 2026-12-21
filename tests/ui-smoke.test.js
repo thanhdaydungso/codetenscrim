@@ -79,9 +79,15 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     assert.equal(await evaluate('fetch("/api/admin/blacklist/123456789/unlock",{method:"POST"}).then(r=>r.status)'),200);
     await evaluate('document.querySelector("#checkRenameLock").click()');
     await until(()=>evaluate('document.querySelector("#renameLockNotice").hidden && !document.querySelector("#updateButton").disabled && !document.querySelector(".player-name").readOnly'),'unlocked account UI');
+    await go('/admin/blacklist','!document.querySelector("#blacklistDashboard").hidden');
+    await evaluate('document.querySelector("#blacklistQuickInput").value="123456789 ĐÁ PHÒNG";document.querySelector("#blacklistQuickForm").requestSubmit();');
+    await until(()=>evaluate('document.querySelector("#blacklistNotice").textContent.includes("cập nhật code tên trong 1 đội")'),'quick apply confirmation');
+    await go('/custom/MP','document.querySelectorAll(".member-row").length===1');
+    await evaluate('document.querySelector("#editPlayerId").value="123456789";document.querySelector("#loadEdit").click();');
+    await until(()=>evaluate('document.querySelector(".player-name").value==="ĐÁ PHÒNG" && document.querySelector("#updateButton").disabled && !document.querySelector("#renameLockNotice").hidden'),'quick apply updates and locks saved name');
     if(blacklistOnly){
       assert.deepEqual(errors,[],'Browser runtime errors');
-      console.log('PASS UI Blacklist: desktop/mobile, Admin navigation, verification, TXT import and deduplication, red lock banner, disabled controls and unlock.');
+      console.log('PASS UI Blacklist: desktop/mobile, Admin navigation, verification, TXT import, quick apply, red lock banner and unlock.');
       console.log('Screenshots: '+temp);
       return;
     }

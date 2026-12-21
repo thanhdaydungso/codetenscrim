@@ -52,17 +52,27 @@ $$;
 
 create or replace function public.scrim_write(expected_revision bigint, collection text, items jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare current_state public.scrim_state; result jsonb;
+declare current_state public.scrim_state; result jsonb; next_blacklist jsonb;
 begin
   select * into current_state from public.scrim_state where id = true for update;
   if not found then raise exception 'SCRIM_NOT_INITIALIZED'; end if;
   if current_state.revision <> expected_revision then raise exception 'SCRIM_CONFLICT'; end if;
-  if collection = 'blacklist' then
-    if jsonb_typeof(items->'entries') is distinct from 'object'
-       or jsonb_typeof(items->'history') is distinct from 'array' then
+  if collection in ('blacklist', 'blacklist-apply') then
+    next_blacklist := case when collection = 'blacklist-apply' then items->'blacklist' else items end;
+    if jsonb_typeof(next_blacklist->'entries') is distinct from 'object'
+       or jsonb_typeof(next_blacklist->'history') is distinct from 'array' then
       raise exception 'SCRIM_INVALID_COLLECTION';
     end if;
-    update public.scrim_state set blacklist = items, revision = revision + 1, updated_at = now() where id = true;
+    if collection = 'blacklist-apply' then
+      if jsonb_typeof(items->'teams') is distinct from 'array' then
+        raise exception 'SCRIM_INVALID_COLLECTION';
+      end if;
+      insert into public.scrim_backups(label, state) values ('blacklist-quick-apply', to_jsonb(current_state));
+      update public.scrim_state set teams = items->'teams', blacklist = next_blacklist,
+        revision = revision + 1, updated_at = now() where id = true;
+    else
+      update public.scrim_state set blacklist = next_blacklist, revision = revision + 1, updated_at = now() where id = true;
+    end if;
   elsif collection is null or collection not in ('teams', 'customs') or jsonb_typeof(items) is distinct from 'array' then
     raise exception 'SCRIM_INVALID_COLLECTION';
   elsif collection = 'customs' then

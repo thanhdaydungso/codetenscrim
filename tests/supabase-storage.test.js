@@ -28,6 +28,12 @@ const mock = http.createServer(async (req, res) => {
   if (args.expected_revision !== cloudState.revision) return reply(400, {message: 'SCRIM_CONFLICT'});
   if (name === 'scrim_write') {
     if (args.collection === 'customs' && cloudState.customs.some(old => !args.items.some(item => item.id === old.id))) return reply(400, {message: 'SCRIM_CUSTOM_DELETE_FORBIDDEN'});
+    if (args.collection === 'blacklist-apply') {
+      if (!Array.isArray(args.items.teams) || !args.items.blacklist) return reply(400, {message: 'SCRIM_INVALID_COLLECTION'});
+      backups.push({label:'blacklist-quick-apply', state:clone(cloudState)});
+      cloudState = {...cloudState, ...args.items, revision: cloudState.revision + 1};
+      return reply(200, cloudState);
+    }
     cloudState = {...cloudState, [args.collection]: args.items, revision: cloudState.revision + 1};
     return reply(200, cloudState);
   }
@@ -114,6 +120,12 @@ async function start(dataDir, cloudUrl) {
     assert.equal(result.status, 201);
     result = await admin('/api/admin/blacklist/123456789/lock', 'POST', {expiresAt:null});
     assert.equal(result.status, 200);
+    const beforeApply = cloudState.revision;
+    result = await admin('/api/admin/blacklist/quick-apply', 'POST', {text:'123456789 ĐÁ PHÒNG\n234567890 TUẤT'});
+    assert.equal(result.status, 200);
+    assert.equal(cloudState.revision, beforeApply + 1, 'Quick apply must write both collections in one revision');
+    assert.equal(backups.find(item => item.label === 'blacklist-quick-apply').state.teams[0].players[0].playerName, 'CLOUD.PLAYER');
+    assert.equal(cloudState.blacklist.entries['234567890'].status, 'verified');
     assert(!fs.existsSync(path.join(dataDir, 'submissions.json')), 'Cloud writes must not require local data files');
     await stop();
     // A stale deployment file must never overwrite existing Supabase data.
@@ -128,7 +140,7 @@ async function start(dataDir, cloudUrl) {
       body:JSON.stringify({teamName:'CLOUD TEAM', players:[{playerId:'987654321', playerName:'CLOUD.REPLACE'}]})
     });
     assert.equal(result.status, 423, 'Cloud Blacklist must still protect the saved team after restart');
-    assert.equal(cloudState.teams[0].players[0].playerName, 'CLOUD.PLAYER');
+    assert.equal(cloudState.teams[0].players[0].playerName, 'ĐÁ PHÒNG');
     const relogin = await fetch(appUrl + '/api/admin/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'test-admin'})});
     const nextCookie = relogin.headers.get('set-cookie').split(';')[0];
     const before = clone(cloudState.customs);

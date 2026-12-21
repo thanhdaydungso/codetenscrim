@@ -7,7 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
 const blacklist = require('./blacklist');
-const { importUids } = require('./blacklist-import');
+const { importUids, parseCodeList } = require('./blacklist-import');
 
 // Đọc .env nếu có (không cần thư viện ngoài)
 for (const envName of ['.env.local', '.env']) {
@@ -30,6 +30,7 @@ const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const TEAM_FILE = path.join(DATA_DIR, 'submissions.json');
 const CUSTOM_FILE = path.join(DATA_DIR, 'customs.json');
 const BLACKLIST_FILE = path.join(DATA_DIR, 'blacklist.json');
+const BLACKLIST_APPLY_JOURNAL = path.join(DATA_DIR, 'blacklist-apply.pending.json');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 const SESSION_TTL = 12 * 60 * 60 * 1000;
 
@@ -103,6 +104,7 @@ async function ensureStorage() {
   } else {
     await fsp.mkdir(DATA_DIR, { recursive: true });
     await fsp.mkdir(BACKUP_DIR, { recursive: true });
+    await finishBlacklistApply();
     for (const [file, fallback] of [[TEAM_FILE, []], [CUSTOM_FILE, initialCustoms()]]) {
       try { await fsp.access(file); }
       catch { await writeJsonAtomic(file, fallback); }
@@ -183,23 +185,47 @@ async function writeJsonAtomic(file, value) {
 }
 
 function withWriteLock(action) {
-  const run = () => storage ? storage.run(action) : action();
+  const run = async () => {
+    if (storage) return storage.run(action);
+    await finishBlacklistApply();
+    return action();
+  };
   const next = writeQueue.then(run, run);
   writeQueue = next.catch(() => {});
   return next;
 }
 
-async function backupFiles(label) {
+async function backupFiles(label, files = [TEAM_FILE, CUSTOM_FILE]) {
   if (storage) return storage.backup(label);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   await fsp.mkdir(BACKUP_DIR, { recursive: true });
-  for (const file of [TEAM_FILE, CUSTOM_FILE]) {
+  for (const file of files) {
     try {
       await fsp.copyFile(file, path.join(BACKUP_DIR, `${stamp}-${label}-${path.basename(file)}`));
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
   }
+}
+
+async function finishBlacklistApply() {
+  const pending = readSeed(BLACKLIST_APPLY_JOURNAL, undefined);
+  if (pending === undefined) return;
+  if (!Array.isArray(pending?.teams) || !blacklist.isBlacklist(pending.blacklist)) {
+    throw blacklist.problem(503, 'Không đọc được bản ghi áp dụng Blacklist đang chờ.');
+  }
+  await writeJsonAtomic(BLACKLIST_FILE, pending.blacklist);
+  await writeJsonAtomic(TEAM_FILE, pending.teams);
+  await fsp.unlink(BLACKLIST_APPLY_JOURNAL);
+}
+
+async function writeAppliedBlacklist(teams, data) {
+  const update = { teams, blacklist: data };
+  if (storage) return storage.write('blacklist-apply', update);
+  await backupFiles('blacklist-quick-apply', [TEAM_FILE, BLACKLIST_FILE]);
+  // Keep both writes recoverable if the process stops between the file replacements.
+  await writeJsonAtomic(BLACKLIST_APPLY_JOURNAL, update);
+  await finishBlacklistApply();
 }
 
 function config() {
@@ -672,6 +698,22 @@ async function handleBlacklistApi(req, res, pathname, admin) {
   const match = pathname.match(/^\/api\/admin\/blacklist\/(\d{1,64})(?:\/(lock|unlock))?$/);
   if (pathname === root && req.method === 'GET') {
     return apiSuccess(res, 200, 'Đã tải Blacklist.', blacklist.listBlacklist(await readBlacklist()));
+  }
+
+  if (req.method === 'POST' && pathname === root + '/quick-apply') {
+    const body = await parseBody(req, 2_000_000);
+    const entries = parseCodeList(body?.text);
+    return withWriteLock(async () => {
+      const teams = await readData(TEAM_FILE, []);
+      const data = await readBlacklist();
+      const result = blacklist.applyCodeList(data, teams, entries, admin.actor, new Date().toISOString());
+      if (result.lockCount || result.teamCount) await writeAppliedBlacklist(result.teams, data);
+      const { teamCount, customCount, missingCount } = result;
+      const missing = missingCount ? ` ${missingCount} UID chưa có đội vẫn được khóa.` : '';
+      return apiSuccess(res, 200,
+        `Đã khóa ${entries.size} UID và cập nhật code tên trong ${teamCount} đội thuộc ${customCount} custom.${missing}`,
+        { uidCount: entries.size, teamCount, customCount, missingCount });
+    });
   }
 
   if (req.method === 'POST' && (pathname === root || pathname === root + '/import')) {
