@@ -287,7 +287,20 @@ function cleanText(value, max = 100) {
 }
 
 async function assertRenameAllowed(teams, ...playerLists) {
-  const matches = blacklist.lockMatcher(await readBlacklist(), teams);
+  assertPlayersUnlocked(blacklist.lockMatcher(await readBlacklist(), teams), playerLists);
+}
+
+function publicRenameMatcher(data, teams, customId) {
+  const locked = blacklist.lockMatcher(data, teams);
+  if (customId !== 'YN') return locked;
+  return player => {
+    const entry = data.entries[blacklist.uidKey(player?.playerId)];
+    // A code assigned by Admin in YN stays read-only during verification.
+    return locked(player) || Boolean(entry?.status === 'suspected' && entry.codeName);
+  };
+}
+
+function assertPlayersUnlocked(matches, playerLists) {
   if (playerLists.some(players => (players || []).some(matches))) {
     throw renameLockedError();
   }
@@ -445,6 +458,7 @@ async function saveBlacklistAndYnCodes(data, entries, cfg, now) {
   const codes = new Map(entries.filter(entry => entry.codeName).map(entry => [blacklist.uidKey(entry.uid), entry]));
   if (codes.size) {
     const update = await syncBlacklistCodes(codes, cfg, now);
+    markYnSynced(data, codes);
     if (update.teamCount || update.ynAddedCount) {
       await writeAppliedBlacklist(update.teams, data);
       return ' Code tên đã được lưu trong custom YN.';
@@ -452,6 +466,30 @@ async function saveBlacklistAndYnCodes(data, entries, cfg, now) {
   }
   await writeJsonAtomic(BLACKLIST_FILE, data);
   return '';
+}
+
+function markYnSynced(data, codes) {
+  let changed = false;
+  for (const uid of codes.keys()) {
+    if (data.entries[uid].ynSynced) continue;
+    data.entries[uid].ynSynced = true;
+    changed = true;
+  }
+  return changed;
+}
+
+async function syncExistingBlacklistToYn(cfg) {
+  return withWriteLock(async () => {
+    const data = await readBlacklist();
+    const now = Date.now();
+    const unsynced = Object.values(data.entries).filter(entry => {
+      const uid = blacklist.uidKey(entry.uid);
+      const status = blacklist.effectiveStatus(entry, now);
+      return !entry.ynSynced && entry.codeName && uid && Number.isSafeInteger(Number(uid))
+        && (status === 'suspected' || status === 'locked');
+    });
+    if (unsynced.length) await saveBlacklistAndYnCodes(data, unsynced, cfg, new Date(now).toISOString());
+  });
 }
 
 function parseCookies(req) {
@@ -672,7 +710,8 @@ async function handlePublicApi(req, res, url, cfg) {
       const latestTeams = await readData(TEAM_FILE, []);
       const latestCustoms = await readData(CUSTOM_FILE, initialCustoms());
       const checked = validateTeamInput(body, cfg);
-      await assertRenameAllowed(latestTeams, checked.value.players);
+      const matches = publicRenameMatcher(await readBlacklist(), latestTeams, checked.value.customId);
+      assertPlayersUnlocked(matches, [checked.value.players]);
       if (checked.errors.length) return apiError(res, 400, 'Thông tin đội chưa hợp lệ.', checked.errors);
       const custom = latestCustoms.find(item => item.id === checked.value.customId);
       if (!custom) return apiError(res, 404, 'Custom không tồn tại.');
@@ -706,7 +745,7 @@ async function handlePublicApi(req, res, url, cfg) {
       return apiError(res, 400, 'Danh sách thành viên không hợp lệ.');
     }
     const current = body.editToken && teams.find(team => team.editToken === body.editToken);
-    const matches = blacklist.lockMatcher(await readBlacklist(), teams);
+    const matches = publicRenameMatcher(await readBlacklist(), teams, current?.customId || normalizeCustomId(body.customId));
     const teamLocked = Boolean(current?.players.some(matches));
     const renameLocked = teamLocked || body.players.some(player => matches({
       playerId: player?.playerId, playerName: cleanText(player?.playerName, 50)
@@ -718,15 +757,25 @@ async function handlePublicApi(req, res, url, cfg) {
     const body = await parseBody(req);
     const customId = normalizeCustomId(body.customId);
     const playerId = String(body.playerId ?? '').trim();
-    if (!/^\d+$/.test(playerId) || !Number.isSafeInteger(Number(playerId))) return apiError(res, 400, 'ID game không hợp lệ.');
     const uid = blacklist.uidKey(playerId);
+    if (!uid) return apiError(res, 400, 'ID game không hợp lệ.');
+    const data = await readBlacklist();
+    const custom = customs.find(item => item.id === customId);
+    const listed = custom?.id === 'YN' && data.entries[uid];
+    if (!listed && !Number.isSafeInteger(Number(uid))) return apiError(res, 400, 'ID game không hợp lệ.');
     const matchingTeams = teams.filter(item => item.customId === customId && item.players.some(player => blacklist.uidKey(player.playerId) === uid));
-    const team = matchingTeams.find(item => item.status === 'approved') || matchingTeams[0];
-    const matches = blacklist.lockMatcher(await readBlacklist(), teams);
+    const approved = matchingTeams.find(item => item.status === 'approved');
+    const matches = publicRenameMatcher(data, teams, customId);
+    if (!approved && listed) {
+      const player = { playerId: listed.uid, playerName: listed.codeName || '' };
+      return apiSuccess(res, 200, 'Đã tìm thấy UID trong Blacklist của custom YN.', {
+        team: { teamName: 'BLACKLIST', players: [player] }, renameLocked: matches(player), blacklistOnly: true
+      });
+    }
+    const team = approved || matchingTeams[0];
     if (!team && matches({ playerId })) throw renameLockedError();
     if (!team) return apiError(res, 404, 'Không tìm thấy đội có ID này trong custom đang chọn.');
     const renameLocked = team.players.some(matches);
-    const custom = customs.find(item => item.id === customId);
     if (!renameLocked && (!custom || custom.locked)) return apiError(res, 409, 'Custom đã bị BTC khóa.');
     return apiSuccess(res, 200, 'Đã tìm thấy đội.', { editToken: team.editToken, team: { ...team, editToken: undefined }, renameLocked });
   }
@@ -736,7 +785,7 @@ async function handlePublicApi(req, res, url, cfg) {
     const team = teams.find(item => item.editToken === editMatch[1]);
     if (!team) return apiError(res, 404, 'Mã chỉnh sửa không hợp lệ.');
     const custom = customs.find(item => item.id === team.customId);
-    const renameLocked = team.players.some(blacklist.lockMatcher(await readBlacklist(), teams));
+    const renameLocked = team.players.some(publicRenameMatcher(await readBlacklist(), teams, team.customId));
     return apiSuccess(res, 200, 'Đã tải thông tin đội.', { team, renameLocked, custom: custom && publicCustom(custom, teams, cfg) });
   }
 
@@ -750,7 +799,8 @@ async function handlePublicApi(req, res, url, cfg) {
       const current = latestTeams[index];
       const custom = latestCustoms.find(item => item.id === current.customId);
       const checked = validateTeamInput({ ...body, customId: current.customId }, cfg);
-      await assertRenameAllowed(latestTeams, current.players, checked.value.players);
+      const matches = publicRenameMatcher(await readBlacklist(), latestTeams, current.customId);
+      assertPlayersUnlocked(matches, [current.players, checked.value.players]);
       if (!custom || custom.locked) return apiError(res, 409, 'Custom đã bị BTC khóa, không thể cập nhật.');
       if (checked.errors.length) return apiError(res, 400, 'Thông tin đội chưa hợp lệ.', checked.errors);
       checked.value.color = current.color || checked.value.color;
@@ -784,7 +834,9 @@ async function handleBlacklistApi(req, res, pathname, admin, cfg) {
       const now = new Date().toISOString();
       const lockCount = blacklist.lockCodeList(data, entries, admin.actor, now);
       const { teams, teamCount, customCount, ynAddedCount } = await syncBlacklistCodes(entries, cfg, now, true);
+      const synced = markYnSynced(data, entries);
       if (lockCount || teamCount || ynAddedCount) await writeAppliedBlacklist(teams, data);
+      else if (synced) await writeJsonAtomic(BLACKLIST_FILE, data);
       const updated = teamCount ? ` Đã cập nhật code tên trong ${teamCount} đội thuộc ${customCount} custom.` : '';
       const added = ynAddedCount ? ` Đã thêm ${ynAddedCount} UID vào custom YN.` : '';
       return apiSuccess(res, 200, `Đã khóa ${entries.size} UID.${updated}${added}`,
@@ -1209,7 +1261,9 @@ async function handleRequest(req, res) {
 }
 const server = http.createServer((req, res) => storage ? storage.run(() => handleRequest(req, res)) : handleRequest(req, res));
 
-(storage ? storage.run(ensureStorage) : ensureStorage()).then(() => {
+(storage ? storage.run(ensureStorage) : ensureStorage()).then(async () => {
+  try { await syncExistingBlacklistToYn(config()); }
+  catch (error) { console.error('Không thể đồng bộ Blacklist có sẵn vào custom YN:', error.message); }
   if(!storage){
     const cleanup=()=>logoBoards.call('cleanup').catch(error=>console.error('[Logo backup]',error.message));
     cleanup();setInterval(cleanup,60_000).unref();

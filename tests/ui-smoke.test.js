@@ -85,6 +85,11 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await go('/custom/YN','document.querySelectorAll(".member-row").length===1');
     await evaluate('document.querySelector("#editPlayerId").value="123456789";document.querySelector("#loadEdit").click();');
     await until(()=>evaluate('document.querySelector(".player-name").value==="ĐÁ PHÒNG" && document.querySelector("#updateButton").disabled && !document.querySelector("#renameLockNotice").hidden'),'quick apply updates and locks saved name');
+    assert.equal(await evaluate('fetch("/api/admin/blacklist/777777777/lock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresAt:null})}).then(response=>response.status)'),200);
+    await evaluate('document.querySelector("#editPlayerId").value="777777777";document.querySelector("#loadEdit").click();');
+    await until(()=>evaluate('document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").placeholder==="Chưa có code tên" && document.querySelector("#updateButton").disabled'),'UID-only Blacklist lookup in YN');
+    await evaluate('document.querySelector("#checkRenameLock").click()');
+    await until(()=>evaluate('!document.querySelector("#loadEdit").disabled && document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").readOnly'),'UID-only lookup stays read-only');
     if(blacklistOnly){
       assert.deepEqual(errors,[],'Browser runtime errors');
       console.log('PASS UI Blacklist: desktop/mobile, Admin navigation, verification, TXT import, quick apply into YN, red lock banner and unlock.');

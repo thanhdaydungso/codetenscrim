@@ -56,6 +56,8 @@ Có thể dán danh sách hoặc chọn tệp TXT, CSV, XLS/XLSX, tối đa 5.00
 
 Khi có khóa đang áp dụng, backend kiểm tra UID, code tên và cặp UID/code tên đã lưu trong các custom. Nếu một thành viên bị khóa, cả yêu cầu tạo hoặc sửa đội có chứa thành viên đó bị từ chối. Các đường quản trị chỉnh sửa, xóa và nhập đội cũng kiểm tra khóa. File export vẫn giữ code tên đã lưu. API quản lý `/api/admin/blacklist` dùng phiên BTC hiện tại.
 
+Code tên do Admin lưu từ Blacklist dùng chung dữ liệu đội của custom YN và xuất cùng file JSON của YN. Khi khởi động, server đồng bộ một lần các bản ghi cũ còn hiệu lực hoặc đang nghi vấn có code tên hợp lệ. Trong YN, code tên do BTC gán ở trạng thái nghi vấn chỉ đọc với người chơi. Trạng thái này chưa khóa người chơi ở các custom khác. Ô **Tải đội** ở YN tìm được cả UID trong Blacklist chưa có đội. UID chưa có code tên hiển thị để tra cứu và cần Admin bổ sung code trước khi có thể đưa vào file xuất.
+
 ### Nâng cấp dữ liệu
 
 - Sao lưu cơ sở dữ liệu trước khi cập nhật. Với Supabase, chạy lại toàn bộ `supabase/schema.sql` trong SQL Editor trước khi triển khai server. Giao dịch migration lưu snapshot hiện có với nhãn `before-blacklist-migration` trong `scrim_backups` trước khi thêm cột Blacklist. Revision dùng chung cho dữ liệu đội và Blacklist để ngăn một lượt ghi dựa trên trạng thái cũ.

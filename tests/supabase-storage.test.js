@@ -133,6 +133,11 @@ async function start(dataDir, cloudUrl) {
     ]);
     assert(!fs.existsSync(path.join(dataDir, 'submissions.json')), 'Cloud writes must not require local data files');
     await stop();
+    cloudState.blacklist.entries['345678901'] = {
+      uid:'345678901', codeName:'LEGACY CODE', category:'other', reason:'Legacy cloud entry',
+      status:'suspected', expiresAt:null, addedAt:new Date().toISOString(), updatedAt:new Date().toISOString()
+    };
+    cloudState.revision += 1;
     // A stale deployment file must never overwrite existing Supabase data.
     fs.writeFileSync(path.join(dataDir, 'customs.json'), '[]');
     fs.writeFileSync(path.join(dataDir, 'submissions.json'), '[]');
@@ -140,6 +145,14 @@ async function start(dataDir, cloudUrl) {
     result = await fetch(appUrl + '/api/customs');
     assert((await result.json()).data.some(item => item.id === custom.id));
     assert.equal(cloudState.teams[0].editToken, team.editToken);
+    const migratedYnTeam = cloudState.teams.find(item => item.customId === 'YN' && item.players[0].playerId === '345678901');
+    assert.equal(migratedYnTeam.players[0].playerName, 'LEGACY CODE');
+    assert.equal(cloudState.blacklist.entries['345678901'].ynSynced, true);
+    result = await fetch(appUrl + '/api/submissions/' + migratedYnTeam.editToken, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({teamName:migratedYnTeam.teamName, players:[{playerId:'345678901',playerName:'PLAYER CHANGE'}]})
+    });
+    assert.equal(result.status, 423, 'YN must protect a code set by Admin before global verification');
     result = await fetch(appUrl + '/api/submissions/' + team.editToken, {
       method:'PUT', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({teamName:'CLOUD TEAM', players:[{playerId:'987654321', playerName:'CLOUD.REPLACE'}]})
@@ -161,7 +174,7 @@ async function start(dataDir, cloudUrl) {
     result = await fetch(appUrl + '/api/customs');
     assert.equal(result.status, 503, 'Cloud errors must not fall back to local JSON');
     assert.deepEqual(cloudState.customs, before);
-    console.log('PASS supabase-storage: cloud persistence/export, restart, disabled reset, snapshot, concurrent writes, failures.');
+    console.log('PASS supabase-storage: cloud persistence/export, YN backfill and protection, restart, disabled reset, concurrent writes and failures.');
   } finally {
     offline = false; await stop();
     await new Promise(resolve => mock.close(resolve));
