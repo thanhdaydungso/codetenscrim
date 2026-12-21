@@ -7,6 +7,10 @@ let currentCustom = null;
 let config = { maxPlayersPerTeam: 6 };
 let activeEditToken = '';
 let busy = false;
+let renameLocked = false;
+let lockedTeam = false;
+let checkTimer;
+let checkVersion = 0;
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -30,7 +34,7 @@ async function api(path, options = {}) {
     const result = await response.json();
     if (!response.ok || !result.success) {
       const detail = result.errors?.length ? ` ${result.errors.join(' ')}` : '';
-      throw new Error((result.message || 'Yêu cầu thất bại.') + detail);
+      throw Object.assign(new Error((result.message || 'Yêu cầu thất bại.') + detail), { code: result.code });
     }
     return result;
   } finally { document.dispatchEvent(new Event('ui-request-end')); }
@@ -52,7 +56,43 @@ function addMember(player = {}) {
 function renumber() {
   [...memberList.children].forEach((row, index) => { row.querySelector('.member-number').textContent = index + 1; });
   $('#memberLimit').textContent = memberList.children.length + ' / ' + config.maxPlayersPerTeam + ' thành viên';
-  $('#addMember').disabled = memberList.children.length >= config.maxPlayersPerTeam;
+  $('#addMember').disabled = lockedTeam || memberList.children.length >= config.maxPlayersPerTeam;
+}
+
+function setRenameState(locked, teamLocked = false) {
+  renameLocked = locked;
+  lockedTeam = teamLocked;
+  $('#renameLockNotice').hidden = !locked;
+  $('#teamName').readOnly = teamLocked;
+  $('#parseQuick').disabled = teamLocked;
+  memberList.querySelectorAll('input').forEach(input => { input.readOnly = teamLocked; });
+  memberList.querySelectorAll('.remove-member').forEach(button => { button.disabled = teamLocked; });
+  renumber();
+  updateFormButtons();
+}
+
+function updateFormButtons() {
+  const disabled = busy || renameLocked;
+  $('#submitButton').disabled = disabled || Boolean(currentCustom?.locked);
+  $('#updateButton').disabled = disabled;
+}
+
+async function checkRenameState(version) {
+  if (!currentCustom) return;
+  try {
+    const { data } = await api('/api/submissions/rename-status', {
+      method: 'POST', body: JSON.stringify({ players: collectTeam().players, editToken: activeEditToken })
+    });
+    if (version === checkVersion) setRenameState(data.renameLocked, data.teamLocked);
+  } catch (error) {
+    if (version === checkVersion && document.activeElement === $('#checkRenameLock')) showNotice(error.message, 'bad');
+  }
+}
+
+function scheduleRenameCheck() {
+  clearTimeout(checkTimer);
+  const version = ++checkVersion;
+  checkTimer = setTimeout(() => checkRenameState(version), 300);
 }
 
 function collectTeam() {
@@ -119,17 +159,18 @@ function parseQuick() {
   players.forEach(addMember);
   $('#parseErrors').innerHTML = '';
   showNotice(`Đã đọc ${players.length} thành viên và điền vào biểu mẫu.`);
+  scheduleRenameCheck();
 }
 
 async function submit(isUpdate) {
-  if (busy) return;
+  if (busy || renameLocked) return;
   const team = collectTeam();
   const errors = validateClient(team);
   if (errors.length) return showNotice(errors.join(' '), 'bad');
   if (isUpdate && !activeEditToken) return showNotice('Hãy nhập ID thành viên và tải đội trước khi cập nhật.', 'bad');
   busy = true;
-  $('#submitButton').disabled = true;
-  $('#updateButton').disabled = true;
+  checkVersion += 1;
+  updateFormButtons();
   try {
     const result = await api(isUpdate ? `/api/submissions/${activeEditToken}` : '/api/submissions', {
       method: isUpdate ? 'PUT' : 'POST', body: JSON.stringify(team)
@@ -139,30 +180,52 @@ async function submit(isUpdate) {
       $('#editPlayerId').value = team.players[0].playerId;
       showNotice(result.message);
     } else showNotice(result.message);
-  } catch (error) { showNotice(error.message, 'bad'); }
+  } catch (error) {
+    if (error.code === 'RENAME_LOCKED') {
+      notice.className = 'notice';
+      setRenameState(true, lockedTeam);
+      $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      scheduleRenameCheck();
+    } else showNotice(error.message, 'bad');
+  }
   finally {
     busy = false;
-    $('#submitButton').disabled = false;
-    $('#updateButton').disabled = false;
+    updateFormButtons();
   }
 }
 
 async function loadEdit() {
   if (busy || !currentCustom) return;
   const playerId = $('#editPlayerId').value.trim();
-  activeEditToken = '';
   if (!/^\d+$/.test(playerId) || !Number.isSafeInteger(Number(playerId))) return showNotice('ID game không hợp lệ.', 'bad');
   busy = true;
+  checkVersion += 1;
+  updateFormButtons();
   $('#loadEdit').disabled = true;
   try {
     const result = await api('/api/submissions/lookup', { method: 'POST', body: JSON.stringify({ customId: currentCustom.id, playerId }) });
+    checkVersion += 1;
     activeEditToken = result.data.editToken;
     $('#teamName').value = result.data.team.teamName;
     memberList.innerHTML = '';
     result.data.team.players.forEach(addMember);
-    showNotice('Đã tải thông tin đội. Bạn có thể chỉnh sửa rồi bấm “Cập nhật thông tin”.');
-  } catch (error) { showNotice(error.message, 'bad'); }
-  finally { busy = false; $('#loadEdit').disabled = false; }
+    setRenameState(result.data.renameLocked, result.data.renameLocked);
+    if (result.data.renameLocked) {
+      notice.className = 'notice';
+      $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else showNotice('Đã tải thông tin đội. Bạn có thể chỉnh sửa rồi bấm “Cập nhật thông tin”.');
+  } catch (error) {
+    if (!lockedTeam) activeEditToken = '';
+    if (error.code === 'RENAME_LOCKED') {
+      notice.className = 'notice';
+      setRenameState(true, lockedTeam);
+      $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else showNotice(error.message, 'bad');
+  } finally {
+    busy = false;
+    updateFormButtons();
+    $('#loadEdit').disabled = false;
+  }
 }
 
 memberList.addEventListener('click', event => {
@@ -171,12 +234,15 @@ memberList.addEventListener('click', event => {
   if (memberList.children.length <= 1) return showNotice('Đội phải có ít nhất 1 thành viên.', 'bad');
   button.closest('.member-row').remove();
   renumber();
+  scheduleRenameCheck();
 });
+memberList.addEventListener('input', scheduleRenameCheck);
 $('#addMember').addEventListener('click', () => addMember());
 $('#parseQuick').addEventListener('click', parseQuick);
 $('#teamForm').addEventListener('submit', event => { event.preventDefault(); submit(false); });
 $('#updateButton').addEventListener('click', () => submit(true));
 $('#loadEdit').addEventListener('click', loadEdit);
+$('#checkRenameLock').addEventListener('click', () => checkRenameState(++checkVersion));
 
 (async function init() {
   const id = customIdFromUrl();

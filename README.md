@@ -43,6 +43,24 @@ Public: `/api/customs`, `/api/customs/:id`, `/api/submissions`, `/api/submission
 
 Admin: đăng nhập tại `/api/admin/login`; các API còn lại dùng session cookie HttpOnly, không lưu mật khẩu ở frontend. Bảng BTC hỗ trợ thêm/sửa/khóa custom và quản lý team, import nhiều team và export theo custom hoặc toàn bộ.
 
+## Blacklist và khóa đổi code tên
+
+1. Đăng nhập BTC tại `/admin`, mở menu chức năng và chọn **Blacklist**. Tìm theo UID, code tên, tên nhân vật, loại hoặc lý do vi phạm.
+2. Nhập UID Free Fire, loại và lý do vi phạm. Có thể điền code tên đang dùng, tên nhân vật, ghi chú và liên kết hoặc mô tả bằng chứng. Bản ghi mới có trạng thái **Nghi vấn**.
+3. Chọn **Xác minh / khóa**, đặt thời hạn hoặc giữ **Vĩnh viễn**, rồi chọn **Xác nhận khóa**. Thời hạn hiển thị theo giờ thiết bị. Khi hết hạn, hệ thống tự cho phép đổi code tên trở lại nếu UID và code tên không còn khớp với khóa nào đang áp dụng.
+4. Dùng **Sửa**, **Mở khóa** hoặc **Xóa** tại từng bản ghi. Xóa bản ghi đang khóa cũng mở khóa và ghi lại thao tác. Lịch sử giữ thời điểm, UID, quản trị viên theo mật khẩu quản trị đã dùng, lý do và thời hạn, kể cả sau khi xóa bản ghi.
+
+Có thể dán danh sách hoặc chọn tệp TXT, CSV, XLS/XLSX, tối đa 5.000 UID và 2 MB mỗi tệp. Dữ liệu TXT có thể phân cách bằng dòng, khoảng trắng, dấu phẩy hoặc chấm phẩy. CSV và mỗi trang tính dùng cột có tiêu đề `UID` hoặc cột đầu tiên. Định dạng ô Excel là **Văn bản** để giữ nguyên cả số 0 đầu và UID có nhiều chữ số. UID được lưu dưới dạng chuỗi. Hệ thống coi UID chỉ khác số 0 ở đầu là trùng và giữ bản ghi đã có. Tất cả UID nhập hàng loạt bắt đầu ở trạng thái **Nghi vấn**.
+
+Khi có khóa đang áp dụng, backend kiểm tra UID, code tên và cặp UID/code tên đã lưu trong các custom. Nếu một thành viên bị khóa, cả yêu cầu tạo hoặc sửa đội có chứa thành viên đó bị từ chối. Các đường quản trị chỉnh sửa, xóa và nhập đội cũng kiểm tra khóa. File export vẫn giữ code tên đã lưu. API quản lý `/api/admin/blacklist` dùng phiên BTC hiện tại.
+
+### Nâng cấp dữ liệu
+
+- Sao lưu cơ sở dữ liệu trước khi cập nhật. Với Supabase, chạy lại toàn bộ `supabase/schema.sql` trong SQL Editor trước khi triển khai server. Giao dịch migration lưu snapshot hiện có với nhãn `before-blacklist-migration` trong `scrim_backups` trước khi thêm cột Blacklist. Revision dùng chung cho dữ liệu đội và Blacklist để ngăn một lượt ghi dựa trên trạng thái cũ.
+- Triển khai phiên bản server mới trên mọi instance trước khi xác minh và áp dụng khóa. Dùng `npm ci` để cài phiên bản thư viện đọc Excel trong lockfile.
+- Với `DATA_BACKEND=json`, sao lưu `customs.json`, `submissions.json` và `blacklist.json` nếu đã có trong `DATA_DIR`. Server tạo `blacklist.json` ở lần chạy đầu. Giữ thư mục dữ liệu qua các lần khởi động và chạy một tiến trình server khi dùng JSON.
+- Chạy `npm test` để kiểm tra API và dữ liệu. Chạy `npm run test:ui:blacklist` để kiểm tra Blacklist trên Chrome hoặc Edge.
+
 ## Nguồn dữ liệu export
 
 Mỗi lần BTC tải `PlayerNameOverwrite.json`, backend chờ các thao tác ghi đang chạy hoàn tất rồi đọc snapshot mới từ Supabase (hoặc file JSON khi chạy offline). File được tạo trong bộ nhớ và trả trực tiếp với `Cache-Control: no-store`; không có file mẫu hoặc mảng dữ liệu export viết cứng.

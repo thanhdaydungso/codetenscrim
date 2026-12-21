@@ -7,6 +7,7 @@ let selectedId = '';
 let bulkTeams = [];
 let appConfig = { maxPlayersPerTeam: 6 };
 let exportState = null;
+const onBlacklistPage = /^\/admin\/blacklist\/?$/.test(location.pathname);
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -36,13 +37,16 @@ async function api(path, options = {}) {
 function showLogin() {
   $('#loginView').hidden = false;
   $('#dashboard').hidden = true;
+  $('#blacklistDashboard').hidden = true;
   $('#logoutButton').hidden = true;
   $('#adminCodeMenu').hidden = true;
+  if (onBlacklistPage) clearBlacklistView();
 }
 
 function showDashboard() {
   $('#loginView').hidden = true;
-  $('#dashboard').hidden = false;
+  $('#dashboard').hidden = onBlacklistPage;
+  $('#blacklistDashboard').hidden = !onBlacklistPage;
   $('#logoutButton').hidden = false;
   $('#adminCodeMenu').hidden = false;
 }
@@ -181,8 +185,8 @@ $('#loginForm').addEventListener('submit', async event => {
     const result = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#adminPassword').value }) });
     $('#adminPassword').value = '';
     showDashboard();
-    await loadCustoms(false);
-    showNotice(result.message);
+    if (onBlacklistPage) await loadBlacklistView();
+    else { await loadCustoms(false); showNotice(result.message); }
   } catch (error) { showNotice(error.message, 'bad', $('#loginNotice')); }
   finally { button.disabled = false; }
 });
@@ -350,10 +354,15 @@ async function download(path) {
 
 $('#exportCustom').addEventListener('click', () => download(`/api/admin/export/${encodeURIComponent(selectedId)}`).catch(error => showNotice(error.message, 'bad')));
 $('#exportAll').addEventListener('click', () => download('/api/admin/export-all').catch(error => showNotice(error.message, 'bad')));
-(async function init() {
-  try { await api('/api/admin/session'); showDashboard(); await loadCustoms(false); }
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    await api('/api/admin/session');
+    showDashboard();
+    if (onBlacklistPage) await loadBlacklistView();
+    else await loadCustoms(false);
+  }
   catch { showLogin(); }
-})();
+});
 
 function filterAdminLists() {
   const customQuery = $('#adminCustomSearch').value.trim().toLocaleLowerCase('vi');

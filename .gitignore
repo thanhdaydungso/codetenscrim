@@ -3,3 +3,5 @@ node_modules/
 .env.*.local
 .test-export-*/
 .test-supabase-*/
+data/blacklist.json
+data/blacklist.json.*.tmp

@@ -207,6 +207,24 @@ code { display: inline-block; max-width: 100%; padding: 3px 8px; color: #ffe08a;
 .notice.show { display: block; }
 .notice.ok { color: #c8ffe8; border-color: var(--success); background: rgba(52,211,153,.08); }
 .notice.bad { color: #ffd8d8; border-color: var(--danger); background: rgba(248,113,113,.08); }
+.notice.bad.rename-lock-notice { color: #b42318; border-color: #d34437; background: #fff1f0; }
+.rename-lock-notice p { margin: 6px 0 12px; }
+.admin-page .stats-grid.blacklist-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.blacklist-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; align-items: start; }
+.blacklist-forms, .blacklist-records, .blacklist-form { display: grid; gap: 16px; min-width: 0; }
+.blacklist-form h3, .blacklist-card p { margin: 0; }
+.blacklist-form small { display: block; margin-top: 5px; color: var(--muted); }
+.blacklist-form .actions { margin: 0; }
+.blacklist-form > button { justify-self: start; }
+.blacklist-form input[type="file"] { padding: 8px; }
+.blacklist-form textarea { min-height: 68px; resize: vertical; }
+.blacklist-card { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
+.blacklist-card header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.blacklist-card dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 6px 12px; margin: 12px 0; }
+.blacklist-card dt { color: var(--muted); }
+.blacklist-card dd { margin: 0; white-space: pre-wrap; }
+@media (max-width: 800px) { .blacklist-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .admin-page .stats-grid.blacklist-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .empty-state, .loading-card { padding: 40px; color: var(--muted); text-align: center; line-height: 1.6; border: 1px dashed var(--line); background: rgba(255,255,255,.015); border-radius: var(--radius); font-size: 14px; }
 .loading-card { grid-column: 1 / -1; }
 

@@ -6,6 +6,8 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
+const blacklist = require('./blacklist');
+const { importUids } = require('./blacklist-import');
 
 // Đọc .env nếu có (không cần thư viện ngoài)
 for (const envName of ['.env.local', '.env']) {
@@ -27,6 +29,7 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const TEAM_FILE = path.join(DATA_DIR, 'submissions.json');
 const CUSTOM_FILE = path.join(DATA_DIR, 'customs.json');
+const BLACKLIST_FILE = path.join(DATA_DIR, 'blacklist.json');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 const SESSION_TTL = 12 * 60 * 60 * 1000;
 
@@ -52,6 +55,16 @@ const {LogoBoardStore,validateBoard,validateLogo} = require('./logo-board-store'
 const logoBoards = new LogoBoardStore({storage,dataDir:DATA_DIR});
 function readData(file, fallback) {
   return storage ? storage.read(file === TEAM_FILE ? 'teams' : 'customs') : readJson(file, fallback);
+}
+async function readBlacklist() {
+  if (storage) return storage.read('blacklist');
+  try {
+    const value = JSON.parse(await fsp.readFile(BLACKLIST_FILE, 'utf8'));
+    if (blacklist.isBlacklist(value)) return value;
+  } catch (error) {
+    if (error.code === 'ENOENT') throw error;
+  }
+  throw blacklist.problem(503, 'Không đọc được dữ liệu Blacklist.');
 }
 function readSeed(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
@@ -93,6 +106,11 @@ async function ensureStorage() {
     for (const [file, fallback] of [[TEAM_FILE, []], [CUSTOM_FILE, initialCustoms()]]) {
       try { await fsp.access(file); }
       catch { await writeJsonAtomic(file, fallback); }
+    }
+    try { await readBlacklist(); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await writeJsonAtomic(BLACKLIST_FILE, { entries: {}, history: [] });
     }
   }
   const cfg = config();
@@ -158,6 +176,7 @@ function readJson(file, fallback) {
 
 async function writeJsonAtomic(file, value) {
   if (storage && (file === TEAM_FILE || file === CUSTOM_FILE)) return storage.write(file === TEAM_FILE ? 'teams' : 'customs', value);
+  if (storage && file === BLACKLIST_FILE) return storage.write('blacklist', value);
   const temp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   await fsp.writeFile(temp, JSON.stringify(value, null, 2), 'utf8');
   await fsp.rename(temp, file);
@@ -239,6 +258,17 @@ function cleanText(value, max = 100) {
     .replace(/[<>]/g, '')
     .trim()
     .slice(0, max);
+}
+
+async function assertRenameAllowed(teams, ...playerLists) {
+  const matches = blacklist.lockMatcher(await readBlacklist(), teams);
+  if (playerLists.some(players => (players || []).some(matches))) {
+    throw renameLockedError();
+  }
+}
+
+function renameLockedError() {
+  return Object.assign(blacklist.problem(423, blacklist.LOCK_TITLE), { code: 'RENAME_LOCKED' });
 }
 
 function normalizeColor(value, fallback = '#FFFFFF') {
@@ -471,6 +501,7 @@ function serveStatic(req, res, url) {
   if (requested === '/') requested = '/index.html';
   if (/^\/custom\/[^/]+\/?$/.test(requested)) requested = '/custom.html';
   if (requested === '/admin' || requested === '/admin/') requested = '/admin.html';
+  if (requested === '/admin/blacklist' || requested === '/admin/blacklist/') requested = '/admin.html';
   const decoded = decodeURIComponent(requested);
   const filePath = path.resolve(PUBLIC_DIR, `.${decoded}`);
   if (!filePath.startsWith(`${PUBLIC_DIR}${path.sep}`)) return send(res, 403, 'Forbidden');
@@ -541,6 +572,7 @@ async function handlePublicApi(req, res, url, cfg) {
       const latestTeams = await readData(TEAM_FILE, []);
       const latestCustoms = await readData(CUSTOM_FILE, initialCustoms());
       const checked = validateTeamInput(body, cfg);
+      await assertRenameAllowed(latestTeams, checked.value.players);
       if (checked.errors.length) return apiError(res, 400, 'Thông tin đội chưa hợp lệ.', checked.errors);
       const custom = latestCustoms.find(item => item.id === checked.value.customId);
       if (!custom) return apiError(res, 404, 'Custom không tồn tại.');
@@ -568,16 +600,33 @@ async function handlePublicApi(req, res, url, cfg) {
     });
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/submissions/rename-status') {
+    const body = await parseBody(req);
+    if (!Array.isArray(body?.players) || body.players.length > cfg.maxPlayersPerTeam) {
+      return apiError(res, 400, 'Danh sách thành viên không hợp lệ.');
+    }
+    const current = body.editToken && teams.find(team => team.editToken === body.editToken);
+    const matches = blacklist.lockMatcher(await readBlacklist(), teams);
+    const teamLocked = Boolean(current?.players.some(matches));
+    const renameLocked = teamLocked || body.players.some(player => matches({
+      playerId: player?.playerId, playerName: cleanText(player?.playerName, 50)
+    }));
+    return apiSuccess(res, 200, 'Đã kiểm tra trạng thái đổi code tên.', { renameLocked, teamLocked });
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/submissions/lookup') {
     const body = await parseBody(req);
     const customId = normalizeCustomId(body.customId);
     const playerId = String(body.playerId ?? '').trim();
     if (!/^\d+$/.test(playerId) || !Number.isSafeInteger(Number(playerId))) return apiError(res, 400, 'ID game không hợp lệ.');
     const team = teams.find(item => item.customId === customId && item.players.some(player => String(player.playerId) === playerId));
+    const matches = blacklist.lockMatcher(await readBlacklist(), teams);
+    if (!team && matches({ playerId })) throw renameLockedError();
     if (!team) return apiError(res, 404, 'Không tìm thấy đội có ID này trong custom đang chọn.');
+    const renameLocked = team.players.some(matches);
     const custom = customs.find(item => item.id === customId);
-    if (!custom || custom.locked) return apiError(res, 409, 'Custom đã bị BTC khóa.');
-    return apiSuccess(res, 200, 'Đã tìm thấy đội.', { editToken: team.editToken, team: { ...team, editToken: undefined } });
+    if (!renameLocked && (!custom || custom.locked)) return apiError(res, 409, 'Custom đã bị BTC khóa.');
+    return apiSuccess(res, 200, 'Đã tìm thấy đội.', { editToken: team.editToken, team: { ...team, editToken: undefined }, renameLocked });
   }
 
   const editMatch = url.pathname.match(/^\/api\/submissions\/([a-f0-9]{48})$/);
@@ -585,7 +634,8 @@ async function handlePublicApi(req, res, url, cfg) {
     const team = teams.find(item => item.editToken === editMatch[1]);
     if (!team) return apiError(res, 404, 'Mã chỉnh sửa không hợp lệ.');
     const custom = customs.find(item => item.id === team.customId);
-    return apiSuccess(res, 200, 'Đã tải thông tin đội.', { team, custom: custom && publicCustom(custom, teams, cfg) });
+    const renameLocked = team.players.some(blacklist.lockMatcher(await readBlacklist(), teams));
+    return apiSuccess(res, 200, 'Đã tải thông tin đội.', { team, renameLocked, custom: custom && publicCustom(custom, teams, cfg) });
   }
 
   if (editMatch && req.method === 'PUT') {
@@ -597,8 +647,9 @@ async function handlePublicApi(req, res, url, cfg) {
       if (index < 0) return apiError(res, 404, 'Mã chỉnh sửa không hợp lệ.');
       const current = latestTeams[index];
       const custom = latestCustoms.find(item => item.id === current.customId);
-      if (!custom || custom.locked) return apiError(res, 409, 'Custom đã bị BTC khóa, không thể cập nhật.');
       const checked = validateTeamInput({ ...body, customId: current.customId }, cfg);
+      await assertRenameAllowed(latestTeams, current.players, checked.value.players);
+      if (!custom || custom.locked) return apiError(res, 409, 'Custom đã bị BTC khóa, không thể cập nhật.');
       if (checked.errors.length) return apiError(res, 400, 'Thông tin đội chưa hợp lệ.', checked.errors);
       checked.value.color = current.color || checked.value.color;
       const conflicts = conflictsForTeam(checked.value, latestTeams, current.id);
@@ -616,14 +667,88 @@ async function handlePublicApi(req, res, url, cfg) {
   return false;
 }
 
+async function handleBlacklistApi(req, res, pathname, admin) {
+  const root = '/api/admin/blacklist';
+  const match = pathname.match(/^\/api\/admin\/blacklist\/(\d{1,64})(?:\/(lock|unlock))?$/);
+  if (pathname === root && req.method === 'GET') {
+    return apiSuccess(res, 200, 'Đã tải Blacklist.', blacklist.listBlacklist(await readBlacklist()));
+  }
+
+  if (req.method === 'POST' && (pathname === root || pathname === root + '/import')) {
+    const single = pathname === root;
+    const body = await parseBody(req, 3_200_000);
+    const fields = blacklist.entryFields(body);
+    const uids = single ? [blacklist.requireUid(body?.uid)] : importUids(body);
+    return withWriteLock(async () => {
+      const data = await readBlacklist();
+      const now = new Date().toISOString();
+      let added = 0;
+      let duplicates = 0;
+      for (const uid of uids) {
+        const key = blacklist.uidKey(uid);
+        if (data.entries[key]) {
+          duplicates += 1;
+          continue;
+        }
+        data.entries[key] = blacklist.makeEntry(uid, fields, now);
+        added += 1;
+      }
+      if (single && duplicates) return apiError(res, 409, 'UID đã có trong Blacklist.');
+      if (added) await writeJsonAtomic(BLACKLIST_FILE, data);
+      if (single) return apiSuccess(res, 201, 'Đã thêm UID ở trạng thái nghi vấn.', data.entries[blacklist.uidKey(uids[0])]);
+      return apiSuccess(res, added ? 201 : 200, `Đã nhập ${added} UID. Bỏ qua ${duplicates} UID trùng.`, { added, duplicates });
+    });
+  }
+
+  if (!match) return false;
+  const [, uid, action] = match;
+  const edit = !action && req.method === 'PUT';
+  const remove = !action && req.method === 'DELETE';
+  const setLock = action && req.method === 'POST';
+  if (!edit && !remove && !setLock) return apiError(res, 405, 'Thao tác Blacklist không được hỗ trợ.');
+  const body = edit || action === 'lock' ? await parseBody(req) : {};
+  return withWriteLock(async () => {
+    const data = await readBlacklist();
+    const key = blacklist.uidKey(uid);
+    const entry = data.entries[key];
+    if (!entry) return apiError(res, 404, 'Không tìm thấy UID trong Blacklist.');
+    const now = new Date().toISOString();
+    const locked = blacklist.effectiveStatus(entry, Date.parse(now)) === 'locked';
+    let message;
+    if (edit) {
+      if (body?.uid !== undefined && body.uid !== entry.uid) return apiError(res, 400, 'UID của bản ghi không thể thay đổi.');
+      data.entries[key] = { ...entry, ...blacklist.entryFields(body), updatedAt: now };
+      message = 'Đã lưu thông tin vi phạm.';
+    } else if (remove) {
+      if (locked) blacklist.logLock(data, entry, 'unlocked', admin.actor, now, 'delete');
+      delete data.entries[key];
+      message = 'Đã xóa UID khỏi Blacklist.';
+    } else if (action === 'lock') {
+      const updated = blacklist.applyLock(entry, body?.expiresAt, now);
+      if (locked && updated.expiresAt === entry.expiresAt) return apiSuccess(res, 200, 'UID đã được khóa.', entry);
+      data.entries[key] = updated;
+      blacklist.logLock(data, updated, 'locked', admin.actor, now);
+      message = 'Đã xác minh và khóa đổi code tên.';
+    } else {
+      if (entry.status !== 'verified') return apiSuccess(res, 200, 'UID hiện chưa bị khóa.', entry);
+      data.entries[key] = { ...entry, status: 'unlocked', expiresAt: null, updatedAt: now };
+      blacklist.logLock(data, entry, 'unlocked', admin.actor, now);
+      message = 'Đã mở khóa đổi code tên.';
+    }
+    await writeJsonAtomic(BLACKLIST_FILE, data);
+    return apiSuccess(res, 200, message, data.entries[key]);
+  });
+}
+
 async function handleAdminApi(req, res, url, cfg) {
   if (req.method === 'POST' && url.pathname === '/api/admin/login') {
     const body = await parseBody(req);
-    if (![ADMIN_KEY, ADMIN_KEY_2].filter(Boolean).some(key => safeEqual(body.key || body.password, key))) {
+    const keyIndex = [ADMIN_KEY, ADMIN_KEY_2].findIndex(key => key && safeEqual(body.key || body.password, key));
+    if (keyIndex < 0) {
       return apiError(res, 401, 'Mật khẩu quản trị không đúng.');
     }
     const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, { createdAt: Date.now(), expiresAt: Date.now() + SESSION_TTL });
+    sessions.set(token, { actor: keyIndex ? 'Admin 2' : 'Admin', createdAt: Date.now(), expiresAt: Date.now() + SESSION_TTL });
     return json(res, 200, { success: true, message: 'Đăng nhập BTC thành công.', data: {} }, { 'Set-Cookie': sessionCookie(req, token) });
   }
 
@@ -639,7 +764,9 @@ async function handleAdminApi(req, res, url, cfg) {
       : apiError(res, 401, 'Bạn chưa đăng nhập.');
   }
 
-  if (!adminSession(req)) return apiError(res, 401, 'Phiên đăng nhập đã hết hạn.');
+  const admin = adminSession(req);
+  if (!admin) return apiError(res, 401, 'Phiên đăng nhập đã hết hạn.');
+  if (/^\/api\/admin\/blacklist(?:\/|$)/.test(url.pathname)) return handleBlacklistApi(req, res, url.pathname, admin);
   if (url.pathname === '/api/admin/logo-boards') {
     if(req.method==='GET')return apiSuccess(res,200,'Đã tải bản lưu logo.',await logoBoards.call('list'));
     if(req.method==='POST'){
@@ -743,6 +870,7 @@ async function handleAdminApi(req, res, url, cfg) {
       const target = latestCustoms.find(item => item.id === targetId);
       if (!target) return apiError(res, 404, 'Custom đích không tồn tại.');
       const checked = validateTeamInput({ ...current, ...body, customId: targetId }, cfg);
+      await assertRenameAllowed(latestTeams, current.players, checked.value.players);
       if (checked.errors.length) return apiError(res, 400, 'Thông tin team chưa hợp lệ.', checked.errors);
       const conflicts = conflictsForTeam(checked.value, latestTeams, id);
       if (conflicts.length) return apiError(res, 409, 'Dữ liệu trùng trong custom.', conflicts);
@@ -768,7 +896,9 @@ async function handleAdminApi(req, res, url, cfg) {
     const id = decodeURIComponent(teamMatch[1]);
     return withWriteLock(async () => {
       const latest = await readData(TEAM_FILE, []);
-      if (!latest.some(team => team.id === id)) return apiError(res, 404, 'Không tìm thấy team.');
+      const current = latest.find(team => team.id === id);
+      if (!current) return apiError(res, 404, 'Không tìm thấy team.');
+      await assertRenameAllowed(latest, current.players);
       await backupFiles(`delete-team-${id}`);
       await writeJsonAtomic(TEAM_FILE, latest.filter(team => team.id !== id));
       return apiSuccess(res, 200, 'Đã xóa team và tạo bản sao lưu.');
@@ -787,8 +917,10 @@ async function handleAdminApi(req, res, url, cfg) {
       if (!custom) return apiError(res, 404, 'Custom không tồn tại.');
       const staged = [];
       const errors = [];
+      const matches = blacklist.lockMatcher(await readBlacklist(), latestTeams);
       for (let index = 0; index < inputs.length; index += 1) {
         const checked = validateTeamInput({ ...inputs[index], customId: targetId }, cfg);
+        if (checked.value.players.some(matches)) throw renameLockedError();
         const conflicts = checked.errors.length ? [] : conflictsForTeam(checked.value, [...latestTeams, ...staged]);
         if (checked.errors.length || conflicts.length) {
           errors.push(`Team ${index + 1}: ${[...checked.errors, ...conflicts].join(' ')}`);
@@ -946,6 +1078,9 @@ async function handleRequest(req, res) {
     }
     return serveStatic(req, res, url);
   } catch (error) {
+    if (error.code === 'RENAME_LOCKED') {
+      return json(res, 423, { success: false, code: error.code, message: blacklist.LOCK_TITLE, errors: [blacklist.LOCK_MESSAGE] });
+    }
     console.error(error);
     return apiError(res, error.status || 500, error.status ? error.message : 'Máy chủ gặp lỗi. Vui lòng thử lại.');
   }
