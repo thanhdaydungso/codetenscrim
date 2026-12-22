@@ -126,6 +126,7 @@ async function start(dataDir, cloudUrl) {
     assert.equal(cloudState.revision, beforeApply + 1, 'Quick apply must write both collections in one revision');
     assert.equal(backups.find(item => item.label === 'blacklist-quick-apply').state.teams[0].players[0].playerName, 'CLOUD.PLAYER');
     assert.equal(cloudState.blacklist.entries['234567890'].status, 'verified');
+    assert.equal(cloudState.blacklist.entries['234567890'].codeName, '');
     const ynCodes = cloudState.teams.filter(item => item.customId === 'YN').flatMap(item => item.players);
     assert.deepEqual(ynCodes, [
       {playerId:'123456789', playerName:'ĐÁ PHÒNG'},
@@ -161,6 +162,18 @@ async function start(dataDir, cloudUrl) {
     assert.equal(cloudState.teams[0].players[0].playerName, 'ĐÁ PHÒNG');
     const relogin = await fetch(appUrl + '/api/admin/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'test-admin'})});
     const nextCookie = relogin.headers.get('set-cookie').split(';')[0];
+    result = await fetch(appUrl + '/api/admin/blacklist/234567890/unlock', {method:'POST', headers:{Cookie:nextCookie}});
+    assert.equal(result.status, 200);
+    const ynTeam = cloudState.teams.find(item => item.customId === 'YN' && item.players[0].playerId === '234567890');
+    const blacklistAfterUnlock = clone(cloudState.blacklist);
+    result = await fetch(appUrl + '/api/submissions/' + ynTeam.editToken, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({teamName:ynTeam.teamName, players:[{playerId:'234567890',playerName:'CLOUD.YN.NEW'}]})
+    });
+    assert.equal(result.status, 200);
+    assert.deepEqual(cloudState.blacklist, blacklistAfterUnlock, 'A YN rename only needs to update the roster');
+    result = await fetch(appUrl + '/api/admin/blacklist', {headers:{Cookie:nextCookie}});
+    assert.equal((await result.json()).data.entries.find(item => item.uid === '234567890').codeName, 'CLOUD.YN.NEW');
     const before = clone(cloudState.customs);
     result = await fetch(appUrl + '/api/admin/customs/' + custom.id + '?confirm=yes', {method:'DELETE',headers:{Cookie:nextCookie}});
     assert.equal(result.status, 403);

@@ -11,6 +11,7 @@ const blacklistStatus = {
 let blacklistEntries = [];
 let blacklistHistory = [];
 let editingBlacklistUid = '';
+let editingBlacklistCode = '';
 let lockingBlacklistUid = '';
 let entryLimit = 25;
 let historyLimit = 25;
@@ -94,6 +95,7 @@ function setBlacklistEditor(entry) {
   const form = $('#blacklistEntryForm');
   form.reset();
   editingBlacklistUid = entry?.uid || '';
+  editingBlacklistCode = entry?.codeName || '';
   if (entry) {
     for (const name of ['uid', 'codeName', 'characterName', 'category', 'reason', 'note', 'evidence']) {
       form.elements[name].value = entry[name];
@@ -168,6 +170,7 @@ $('#blacklistEntryForm').addEventListener('submit', event => {
   event.preventDefault();
   const fields = Object.fromEntries(new FormData(event.currentTarget));
   const uid = editingBlacklistUid;
+  if (uid && fields.codeName === editingBlacklistCode) delete fields.codeName;
   runBlacklistAction($('#saveBlacklistEntry'), async () => {
     const result = await api(uid ? blacklistRecordUrl(uid) : blacklistApi, {
       method: uid ? 'PUT' : 'POST', body: JSON.stringify(fields)

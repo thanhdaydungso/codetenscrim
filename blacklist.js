@@ -73,10 +73,30 @@ function logLock(blacklist, entry, action, actor, at, via) {
   });
 }
 
-function listBlacklist(blacklist) {
+function ynPlayerCodes(teams) {
+  const codes = new Map();
+  for (const team of teams) {
+    if (team.customId !== 'YN' || team.status !== 'approved') continue;
+    for (const player of team.players || []) {
+      const uid = uidKey(player.playerId);
+      if (uid && player.playerName && !codes.has(uid)) codes.set(uid, player.playerName);
+    }
+  }
+  return codes;
+}
+
+function entryCodeName(entry, ynCodes) {
+  return ynCodes.get(uidKey(entry.uid)) ?? entry.codeName ?? '';
+}
+
+function withYnCode(entry, ynCodes) {
+  return { ...entry, codeName: entryCodeName(entry, ynCodes) };
+}
+
+function listBlacklist(blacklist, ynCodes) {
   const now = Date.now();
   const entries = Object.values(blacklist.entries).map(entry => ({
-    ...entry, effectiveStatus: effectiveStatus(entry, now)
+    ...withYnCode(entry, ynCodes), effectiveStatus: effectiveStatus(entry, now)
   })).sort((a, b) => b.addedAt.localeCompare(a.addedAt));
   return {
     entries,
@@ -89,11 +109,11 @@ function listBlacklist(blacklist) {
   };
 }
 
-function lockCodeList(blacklist, entries, actor, now) {
+function lockCodeList(blacklist, entries, ynCodes, actor, now) {
   let lockCount = 0;
   for (const [key, { uid, codeName }] of entries) {
     const existing = blacklist.entries[key];
-    if (existing?.status === 'verified' && !existing.expiresAt && existing.uidOnly && existing.codeName === codeName) continue;
+    if (existing?.status === 'verified' && !existing.expiresAt && existing.uidOnly && entryCodeName(existing, ynCodes) === codeName) continue;
     const label = codeName.normalize('NFC').toLowerCase();
     const category = label === 'đá phòng' ? 'room-kick'
       : ['hack', 'cheat', 'hack/cheat'].includes(label) ? 'hack' : existing?.category || 'other';
@@ -114,6 +134,7 @@ function lockMatcher(blacklist, teams, now = Date.now()) {
   const uids = new Set();
   const aliasUids = new Set();
   const codes = new Set();
+  let ynCodes;
   for (const entry of Object.values(blacklist.entries)) {
     if (effectiveStatus(entry, now) !== 'locked') continue;
     const uid = uidKey(entry.uid);
@@ -121,7 +142,11 @@ function lockMatcher(blacklist, teams, now = Date.now()) {
     // Quick-apply codes can be shared labels such as “ĐÁ PHÒNG”.
     if (entry.uidOnly) continue;
     aliasUids.add(uid);
-    if (entry.codeName) codes.add(codeKey(entry.codeName));
+    if (entry.ynSynced || entry.codeName) {
+      ynCodes ??= ynPlayerCodes(teams);
+      const codeName = entryCodeName(entry, ynCodes);
+      if (codeName) codes.add(codeKey(codeName));
+    }
   }
   if (!aliasUids.size) return player => uids.has(uidKey(player?.playerId));
 
@@ -141,5 +166,6 @@ function lockMatcher(blacklist, teams, now = Date.now()) {
 
 module.exports = {
   LOCK_TITLE, LOCK_MESSAGE, problem, uidKey, requireUid, entryFields, makeEntry,
-  isBlacklist, effectiveStatus, applyLock, logLock, listBlacklist, lockCodeList, lockMatcher
+  isBlacklist, effectiveStatus, applyLock, logLock, ynPlayerCodes, withYnCode,
+  listBlacklist, lockCodeList, lockMatcher
 };

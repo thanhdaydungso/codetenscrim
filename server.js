@@ -296,7 +296,7 @@ function publicRenameMatcher(data, teams, customId) {
   return player => {
     const entry = data.entries[blacklist.uidKey(player?.playerId)];
     // A code assigned by Admin in YN stays read-only during verification.
-    return locked(player) || Boolean(entry?.status === 'suspected' && entry.codeName);
+    return locked(player) || Boolean(entry?.status === 'suspected' && (entry.ynSynced || entry.codeName));
   };
 }
 
@@ -343,13 +343,17 @@ function validatePlayers(input, maxPlayers) {
   players.forEach((player, index) => {
     const playerName = cleanText(player?.playerName, 50);
     const playerId = String(player?.playerId ?? '').trim();
+    const uid = blacklist.uidKey(playerId) || playerId;
     const playerNation = cleanText(player?.playerNation, 40);
     if (!playerName) errors.push(`Thành viên ${index + 1}: thiếu tên ingame.`);
     if (!/^\d+$/.test(playerId)) errors.push(`Thành viên ${index + 1}: ID game chỉ được chứa số.`);
     else if (!Number.isSafeInteger(Number(playerId))) errors.push(`Thành viên ${index + 1}: ID vượt Number.MAX_SAFE_INTEGER.`);
-    if (seen.has(playerId)) errors.push(`Thành viên ${index + 1}: ID ${playerId} bị trùng trong đội.`);
-    seen.add(playerId);
-    if (playerName && /^\d+$/.test(playerId) && Number.isSafeInteger(Number(playerId)) && !normalized.some(p => p.playerId === playerId)) {
+    if (seen.has(uid)) {
+      errors.push(`Thành viên ${index + 1}: ID ${playerId} bị trùng trong đội.`);
+      return;
+    }
+    seen.add(uid);
+    if (playerName && /^\d+$/.test(playerId) && Number.isSafeInteger(Number(playerId))) {
       normalized.push({ playerId, playerName, ...(playerNation ? { playerNation } : {}) });
     }
   });
@@ -380,9 +384,10 @@ function conflictsForTeam(value, teams, ignoreId = '') {
     errors.push(`Tên team “${value.teamName}” đã tồn tại trong custom.`);
   }
   const owners = new Map();
-  peers.forEach(team => (team.players || []).forEach(player => owners.set(player.playerId, team.teamName)));
+  peers.forEach(team => (team.players || []).forEach(player => owners.set(blacklist.uidKey(player.playerId) || player.playerId, team.teamName)));
   value.players.forEach(player => {
-    if (owners.has(player.playerId)) errors.push(`ID ${player.playerId} đã thuộc team ${owners.get(player.playerId)} trong custom.`);
+    const owner = owners.get(blacklist.uidKey(player.playerId) || player.playerId);
+    if (owner) errors.push(`ID ${player.playerId} đã thuộc team ${owner} trong custom.`);
   });
   return errors;
 }
@@ -471,8 +476,11 @@ async function saveBlacklistAndYnCodes(data, entries, cfg, now) {
 function markYnSynced(data, codes) {
   let changed = false;
   for (const uid of codes.keys()) {
-    if (data.entries[uid].ynSynced) continue;
-    data.entries[uid].ynSynced = true;
+    const entry = data.entries[uid];
+    if (entry.ynSynced && !entry.codeName) continue;
+    entry.ynSynced = true;
+    // Once assigned, the live code belongs to the YN roster.
+    entry.codeName = '';
     changed = true;
   }
   return changed;
@@ -481,14 +489,24 @@ function markYnSynced(data, codes) {
 async function syncExistingBlacklistToYn(cfg) {
   return withWriteLock(async () => {
     const data = await readBlacklist();
+    const ynCodes = blacklist.ynPlayerCodes(await readData(TEAM_FILE, []));
     const now = Date.now();
-    const unsynced = Object.values(data.entries).filter(entry => {
+    const unsynced = [];
+    let removedCopies = false;
+    for (const entry of Object.values(data.entries)) {
       const uid = blacklist.uidKey(entry.uid);
+      if (!entry.codeName || !uid || !Number.isSafeInteger(Number(uid))) continue;
       const status = blacklist.effectiveStatus(entry, now);
-      return !entry.ynSynced && entry.codeName && uid && Number.isSafeInteger(Number(uid))
-        && (status === 'suspected' || status === 'locked');
-    });
-    if (unsynced.length) await saveBlacklistAndYnCodes(data, unsynced, cfg, new Date(now).toISOString());
+      const active = status === 'suspected' || status === 'locked';
+      if (active && (!entry.ynSynced || !ynCodes.has(uid))) {
+        unsynced.push(entry);
+      } else if (entry.ynSynced || ynCodes.has(uid)) {
+        entry.codeName = '';
+        removedCopies = true;
+      }
+    }
+    if (removedCopies) await backupFiles('blacklist-yn-migration', [TEAM_FILE, BLACKLIST_FILE]);
+    if (unsynced.length || removedCopies) await saveBlacklistAndYnCodes(data, unsynced, cfg, new Date(now).toISOString());
   });
 }
 
@@ -534,7 +552,8 @@ function prepareExport(custom, teams, cfg) {
     const latestInTeam = new Map();
     (team.players || []).forEach((player, index) => {
       rawPlayerCount += 1;
-      const playerId = String(player?.playerId ?? '').trim();
+      const storedId = String(player?.playerId ?? '').trim();
+      const playerId = blacklist.uidKey(storedId) || storedId;
       const playerName = cleanText(player?.playerName, 50);
       if (!/^\d+$/.test(playerId)) {
         validationErrors.push({ playerId, team: team.teamName, customId: custom.id, reason: 'PlayerID chỉ được chứa chữ số.' });
@@ -823,7 +842,9 @@ async function handleBlacklistApi(req, res, pathname, admin, cfg) {
   const root = '/api/admin/blacklist';
   const match = pathname.match(/^\/api\/admin\/blacklist\/(\d{1,64})(?:\/(lock|unlock))?$/);
   if (pathname === root && req.method === 'GET') {
-    return apiSuccess(res, 200, 'Đã tải Blacklist.', blacklist.listBlacklist(await readBlacklist()));
+    const data = await readBlacklist();
+    const ynCodes = blacklist.ynPlayerCodes(await readData(TEAM_FILE, []));
+    return apiSuccess(res, 200, 'Đã tải Blacklist.', blacklist.listBlacklist(data, ynCodes));
   }
 
   if (req.method === 'POST' && pathname === root + '/quick-apply') {
@@ -832,7 +853,8 @@ async function handleBlacklistApi(req, res, pathname, admin, cfg) {
     return withWriteLock(async () => {
       const data = await readBlacklist();
       const now = new Date().toISOString();
-      const lockCount = blacklist.lockCodeList(data, entries, admin.actor, now);
+      const ynCodes = blacklist.ynPlayerCodes(await readData(TEAM_FILE, []));
+      const lockCount = blacklist.lockCodeList(data, entries, ynCodes, admin.actor, now);
       const { teams, teamCount, customCount, ynAddedCount } = await syncBlacklistCodes(entries, cfg, now, true);
       const synced = markYnSynced(data, entries);
       if (lockCount || teamCount || ynAddedCount) await writeAppliedBlacklist(teams, data);
@@ -866,7 +888,10 @@ async function handleBlacklistApi(req, res, pathname, admin, cfg) {
       }
       if (single && duplicates) return apiError(res, 409, 'UID đã có trong Blacklist.');
       const ynMessage = added.length ? await saveBlacklistAndYnCodes(data, added, cfg, now) : '';
-      if (single) return apiSuccess(res, 201, 'Đã thêm UID ở trạng thái nghi vấn.' + ynMessage, added[0]);
+      if (single) {
+        const ynCodes = blacklist.ynPlayerCodes(await readData(TEAM_FILE, []));
+        return apiSuccess(res, 201, 'Đã thêm UID ở trạng thái nghi vấn.' + ynMessage, blacklist.withYnCode(added[0], ynCodes));
+      }
       return apiSuccess(res, added.length ? 201 : 200,
         `Đã nhập ${added.length} UID. Bỏ qua ${duplicates} UID trùng.${ynMessage}`, { added: added.length, duplicates });
     });
@@ -884,33 +909,44 @@ async function handleBlacklistApi(req, res, pathname, admin, cfg) {
     const key = blacklist.uidKey(uid);
     const entry = data.entries[key];
     if (!entry) return apiError(res, 404, 'Không tìm thấy UID trong Blacklist.');
+    const ynCodes = blacklist.ynPlayerCodes(await readData(TEAM_FILE, []));
+    const current = blacklist.withYnCode(entry, ynCodes);
     const now = new Date().toISOString();
     const locked = blacklist.effectiveStatus(entry, Date.parse(now)) === 'locked';
     let message;
     const entriesToSync = [];
     if (edit) {
       if (body?.uid !== undefined && body.uid !== entry.uid) return apiError(res, 400, 'UID của bản ghi không thể thay đổi.');
-      data.entries[key] = { ...entry, ...blacklist.entryFields(body), updatedAt: now };
-      if (data.entries[key].codeName !== entry.codeName) entriesToSync.push(data.entries[key]);
+      const { codeName, ...fields } = blacklist.entryFields(body);
+      const updated = { ...entry, ...fields, updatedAt: now };
+      if (codeName && (codeName !== current.codeName || !entry.ynSynced || !ynCodes.has(key))) {
+        updated.codeName = codeName;
+        entriesToSync.push(updated);
+        ynCodes.set(key, codeName);
+      } else if (!codeName && body.codeName !== undefined) {
+        updated.codeName = '';
+        delete updated.ynSynced;
+      }
+      data.entries[key] = updated;
       message = 'Đã lưu thông tin vi phạm.';
     } else if (remove) {
-      if (locked) blacklist.logLock(data, entry, 'unlocked', admin.actor, now, 'delete');
+      if (locked) blacklist.logLock(data, current, 'unlocked', admin.actor, now, 'delete');
       delete data.entries[key];
       message = 'Đã xóa UID khỏi Blacklist.';
     } else if (action === 'lock') {
       const updated = blacklist.applyLock(entry, body?.expiresAt, now);
-      if (locked && updated.expiresAt === entry.expiresAt) return apiSuccess(res, 200, 'UID đã được khóa.', entry);
+      if (locked && updated.expiresAt === entry.expiresAt) return apiSuccess(res, 200, 'UID đã được khóa.', current);
       data.entries[key] = updated;
-      blacklist.logLock(data, updated, 'locked', admin.actor, now);
+      blacklist.logLock(data, blacklist.withYnCode(updated, ynCodes), 'locked', admin.actor, now);
       message = 'Đã xác minh và khóa đổi code tên.';
     } else {
-      if (entry.status !== 'verified') return apiSuccess(res, 200, 'UID hiện chưa bị khóa.', entry);
+      if (entry.status !== 'verified') return apiSuccess(res, 200, 'UID hiện chưa bị khóa.', current);
       data.entries[key] = { ...entry, status: 'unlocked', expiresAt: null, updatedAt: now };
-      blacklist.logLock(data, entry, 'unlocked', admin.actor, now);
+      blacklist.logLock(data, current, 'unlocked', admin.actor, now);
       message = 'Đã mở khóa đổi code tên.';
     }
     message += await saveBlacklistAndYnCodes(data, entriesToSync, cfg, now);
-    return apiSuccess(res, 200, message, data.entries[key]);
+    return apiSuccess(res, 200, message, !remove ? blacklist.withYnCode(data.entries[key], ynCodes) : undefined);
   });
 }
 
@@ -1171,7 +1207,8 @@ async function handleAdminApi(req, res, url, cfg) {
     }
     const ownersById = new Map();
     approved.forEach(team => (team.players || []).forEach(player => {
-      const playerId = String(player?.playerId ?? '').trim();
+      const storedId = String(player?.playerId ?? '').trim();
+      const playerId = blacklist.uidKey(storedId) || storedId;
       if (!ownersById.has(playerId)) ownersById.set(playerId, new Map());
       ownersById.get(playerId).set(team.id, { teamId: team.id, teamName: team.teamName, customId: team.customId });
     }));

@@ -56,7 +56,7 @@ Có thể dán danh sách hoặc chọn tệp TXT, CSV, XLS/XLSX, tối đa 5.00
 
 Khi có khóa đang áp dụng, backend kiểm tra UID, code tên và cặp UID/code tên đã lưu trong các custom. Nếu một thành viên bị khóa, cả yêu cầu tạo hoặc sửa đội có chứa thành viên đó bị từ chối. Các đường quản trị chỉnh sửa, xóa và nhập đội cũng kiểm tra khóa. File export vẫn giữ code tên đã lưu. API quản lý `/api/admin/blacklist` dùng phiên BTC hiện tại.
 
-Code tên do Admin lưu từ Blacklist dùng chung dữ liệu đội của custom YN và xuất cùng file JSON của YN. Khi khởi động, server đồng bộ một lần các bản ghi cũ còn hiệu lực hoặc đang nghi vấn có code tên hợp lệ. Trong YN, code tên do BTC gán ở trạng thái nghi vấn chỉ đọc với người chơi. Trạng thái này chưa khóa người chơi ở các custom khác. Ô **Tải đội** ở YN tìm được cả UID trong Blacklist chưa có đội. UID chưa có code tên hiển thị để tra cứu và cần Admin bổ sung code trước khi có thể đưa vào file xuất.
+Blacklist lấy code tên theo UID từ dữ liệu đội đã lưu của custom YN. Cập nhật code ở YN sẽ hiện trong Blacklist và file JSON xuất tiếp theo. Khi khởi động, server bổ sung các code hợp lệ còn thiếu ở YN từ bản ghi khóa còn hiệu lực hoặc đang nghi vấn. Nếu một code đã từng được đồng bộ và UID vẫn có đội ở YN, server giữ code đang dùng trong đội. Trong YN, code tên do BTC gán ở trạng thái nghi vấn chỉ đọc với người chơi. Trạng thái này chưa khóa người chơi ở các custom khác. Ô **Tải đội** ở YN tìm được cả UID trong Blacklist chưa có đội. UID chưa có code tên vẫn tra cứu được và cần được bổ sung code trước khi có thể đưa vào file xuất.
 
 ### Nâng cấp dữ liệu
 

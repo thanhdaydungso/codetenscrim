@@ -90,6 +90,22 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await until(()=>evaluate('document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").placeholder==="Chưa có code tên" && document.querySelector("#updateButton").disabled'),'UID-only Blacklist lookup in YN');
     await evaluate('document.querySelector("#checkRenameLock").click()');
     await until(()=>evaluate('!document.querySelector("#loadEdit").disabled && document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").readOnly'),'UID-only lookup stays read-only');
+    await go('/admin/blacklist','document.querySelector(\'[data-blacklist-uid="123456789"]\')?.textContent.includes("ĐÁ PHÒNG")');
+    await evaluate(`document.querySelector('[data-blacklist-uid="123456789"] [data-blacklist-action="edit"]').click()`);
+    assert.equal(await evaluate(`(async()=>{
+      const body = {customId:'YN',playerId:'123456789'};
+      const headers = {'Content-Type':'application/json'};
+      await fetch('/api/admin/blacklist/123456789/unlock',{method:'POST'});
+      const lookup = await fetch('/api/submissions/lookup',{method:'POST',headers,body:JSON.stringify(body)});
+      const {data} = await lookup.json();
+      const team = {teamName:data.team.teamName,players:[{playerId:body.playerId,playerName:'YN VỪA ĐỔI'}]};
+      return (await fetch('/api/submissions/'+data.editToken,{method:'PUT',headers,body:JSON.stringify(team)})).status;
+    })()`),200);
+    await evaluate('document.querySelector("#blacklistReason").value="Lý do đã cập nhật";document.querySelector("#blacklistEntryForm").requestSubmit()');
+    await until(()=>evaluate(`(() => {
+      const entry = document.querySelector('[data-blacklist-uid="123456789"]');
+      return entry?.textContent.includes('Lý do đã cập nhật') && entry.textContent.includes('YN VỪA ĐỔI');
+    })()`),'Blacklist reflects the YN rename after submitting older form data');
     if(blacklistOnly){
       assert.deepEqual(errors,[],'Browser runtime errors');
       console.log('PASS UI Blacklist: desktop/mobile, Admin navigation, verification, TXT import, quick apply into YN, red lock banner and unlock.');
