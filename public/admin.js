@@ -96,24 +96,34 @@ function renderTeams() {
   if (!selected) return $('#teamList').innerHTML = '<div class="empty-state">Chọn một custom để xem danh sách team.</div>';
   if (!teams.length) return $('#teamList').innerHTML = '<div class="empty-state">Custom này chưa có team.</div>';
   $('#teamSearchSummary').textContent = '';
-  $('#teamList').innerHTML = [...teams].sort((a, b) => a.teamSlot - b.teamSlot).map(team => `
+  $('#teamList').innerHTML = [...teams].sort((a, b) => a.teamSlot - b.teamSlot).map(team => {
+    const hasBlacklistedPlayer = team.players?.some(player => player.blacklistLocked);
+    return `
     <article class="team-editor" data-team-id="${escapeHtml(team.id)}">
       <div class="team-editor-head"><div><span class="team-slot">#${team.teamSlot}</span><b>${escapeHtml(team.teamName)}</b><small>${formatDate(team.createdAt)}</small></div><span class="status ${team.status}">${statusLabel(team.status)}</span></div>
       <div class="editor-grid">
         <div class="field"><label>TÊN TEAM</label><input data-team-field="teamName" maxlength="40" value="${escapeHtml(team.teamName)}"></div>
         <div class="field"><label>PLAYER NATION MẶC ĐỊNH</label><input data-team-field="playerNation" maxlength="40" value="${escapeHtml(team.playerNation || team.teamName)}"></div>
-        <div class="field"><label>CHUYỂN SANG CUSTOM</label><select data-team-field="customId">${customs.map(item => `<option value="${escapeHtml(item.id)}" ${item.id === team.customId ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>CHUYỂN SANG CUSTOM</label><select data-team-field="customId" ${hasBlacklistedPlayer ? 'disabled' : ''}>${customs.map(item => `<option value="${escapeHtml(item.id)}" ${item.id === team.customId ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></div>
         <div class="field"><label>MÀU TEAM</label><input data-team-field="color" type="color" value="${escapeHtml(team.color || '#FFFFFF')}"></div>
       </div>
       <div class="admin-players">${(team.players || []).map((player, index) => playerRow(player, index)).join('')}</div>
       <button class="button secondary add-player" data-action="add-player" type="button">+ THÊM NGƯỜI CHƠI</button>
-      <div class="actions team-actions"><button class="button primary" data-action="save-team">LƯU THAY ĐỔI</button><button class="button danger" data-action="delete-team">XÓA ĐỘI</button></div>
-    </article>`).join('');
+      <div class="actions team-actions"><button class="button primary" data-action="save-team">LƯU THAY ĐỔI</button><button class="button danger" data-action="delete-team" ${hasBlacklistedPlayer ? 'disabled' : ''}>XÓA ĐỘI</button></div>
+    </article>`;
+  }).join('');
   filterAdminLists();
 }
 
 function playerRow(player = {}, index = 0) {
-  return `<div class="admin-player"><span>${index + 1}</span><input class="admin-player-id" aria-label="ID game" inputmode="numeric" placeholder="ID game" value="${escapeHtml(player.playerId || '')}"><input class="admin-player-name" aria-label="Tên ingame" maxlength="50" placeholder="Tên ingame" value="${escapeHtml(player.playerName || '')}"><input class="admin-player-nation" aria-label="Player Nation" maxlength="40" placeholder="PlayerNation (tùy chọn)" value="${escapeHtml(player.playerNation || '')}"><button class="icon-button remove-player" type="button" aria-label="Xóa người chơi">×</button></div>`;
+  const protectedUid = player.blacklistLocked;
+  return `<div class="admin-player">
+    <span>${index + 1}</span>
+    <input class="admin-player-id" aria-label="ID game" inputmode="numeric" placeholder="ID game" value="${escapeHtml(player.playerId || '')}" ${protectedUid ? 'readonly title="UID cố định vì đang nằm trong Blacklist"' : ''}>
+    <input class="admin-player-name" aria-label="Tên ingame" maxlength="50" placeholder="Tên ingame" value="${escapeHtml(player.playerName || '')}">
+    <input class="admin-player-nation" aria-label="Player Nation" maxlength="40" placeholder="PlayerNation (tùy chọn)" value="${escapeHtml(player.playerNation || '')}" ${protectedUid ? 'readonly' : ''}>
+    <button class="icon-button remove-player" type="button" aria-label="Xóa người chơi" ${protectedUid ? 'disabled' : ''}>×</button>
+  </div>`;
 }
 
 async function loadCustoms(preserve = true) {

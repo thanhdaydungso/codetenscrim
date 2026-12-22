@@ -2,6 +2,7 @@
 
 const LOCK_TITLE = 'TÀI KHOẢN BỊ KHÓA ĐỔI CODE TÊN';
 const LOCK_MESSAGE = 'Tài khoản của bạn nằm trong danh sách hạn chế của CUSTOM YN. Vui lòng liên hệ quản trị viên để được hỗ trợ.';
+const DEFAULT_CODE = 'BLACKLIST';
 const CATEGORIES = ['hack', 'room-kick', 'other'];
 
 function problem(status, message) {
@@ -85,6 +86,10 @@ function ynPlayerCodes(teams) {
   return codes;
 }
 
+function playerEntry(data, player) {
+  return data.entries[uidKey(player?.playerId)];
+}
+
 function entryCodeName(entry, ynCodes) {
   return ynCodes.get(uidKey(entry.uid)) ?? entry.codeName ?? '';
 }
@@ -130,7 +135,10 @@ function lockCodeList(blacklist, entries, ynCodes, actor, now) {
 }
 
 function lockMatcher(blacklist, teams, now = Date.now()) {
-  const codeKey = value => String(value ?? '').trim().normalize('NFC').toLowerCase();
+  const codeKey = value => {
+    const key = String(value ?? '').trim().normalize('NFC').toLowerCase();
+    return key === DEFAULT_CODE.toLowerCase() ? '' : key;
+  };
   const uids = new Set();
   const aliasUids = new Set();
   const codes = new Set();
@@ -145,7 +153,8 @@ function lockMatcher(blacklist, teams, now = Date.now()) {
     if (entry.ynSynced || entry.codeName) {
       ynCodes ??= ynPlayerCodes(teams);
       const codeName = entryCodeName(entry, ynCodes);
-      if (codeName) codes.add(codeKey(codeName));
+      const key = codeKey(codeName);
+      if (key) codes.add(key);
     }
   }
   if (!aliasUids.size) return player => uids.has(uidKey(player?.playerId));
@@ -165,7 +174,7 @@ function lockMatcher(blacklist, teams, now = Date.now()) {
 }
 
 module.exports = {
-  LOCK_TITLE, LOCK_MESSAGE, problem, uidKey, requireUid, entryFields, makeEntry,
-  isBlacklist, effectiveStatus, applyLock, logLock, ynPlayerCodes, withYnCode,
+  LOCK_TITLE, LOCK_MESSAGE, DEFAULT_CODE, problem, uidKey, requireUid, entryFields, makeEntry,
+  isBlacklist, effectiveStatus, applyLock, logLock, ynPlayerCodes, playerEntry, withYnCode,
   listBlacklist, lockCodeList, lockMatcher
 };

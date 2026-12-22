@@ -6,7 +6,7 @@ const blacklistStatus = {
   suspected: ['Nghi vấn', 'pending'],
   locked: ['Đã xác minh · Đang khóa', 'locked'],
   expired: ['Đã xác minh · Hết hạn', 'full'],
-  unlocked: ['Đã mở khóa', 'open']
+  unlocked: ['Đã gỡ khóa xác minh', 'open']
 };
 let blacklistEntries = [];
 let blacklistHistory = [];
@@ -50,7 +50,7 @@ function renderBlacklistEntries() {
       <div class="actions">
         <button class="button secondary" type="button" data-blacklist-action="edit">SỬA</button>
         <button class="button secondary" type="button" data-blacklist-action="lock">${entry.effectiveStatus === 'locked' ? 'ĐỔI THỜI HẠN' : 'XÁC MINH / KHÓA'}</button>
-        ${entry.effectiveStatus === 'locked' ? '<button class="button success" type="button" data-blacklist-action="unlock">MỞ KHÓA</button>' : ''}
+        ${entry.effectiveStatus === 'locked' ? '<button class="button success" type="button" data-blacklist-action="unlock">GỠ KHÓA XÁC MINH</button>' : ''}
         <button class="button danger" type="button" data-blacklist-action="delete">XÓA</button>
       </div>
     </article>`;

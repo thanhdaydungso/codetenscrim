@@ -107,14 +107,16 @@ function collectTeam() {
   };
 }
 
-function validateClient(team) {
+function validateClient(team, isUpdate) {
   const errors = [];
   if (team.teamName.length < 2 || team.teamName.length > 40) errors.push('Tên team phải có từ 2 đến 40 ký tự.');
   if (!team.players.length) errors.push('Phải có ít nhất 1 thành viên.');
   const seen = new Set();
   team.players.forEach((player, index) => {
     if (!/^\d+$/.test(player.playerId)) errors.push(`Thành viên ${index + 1}: ID chỉ được chứa số.`);
-    else if (!Number.isSafeInteger(Number(player.playerId))) errors.push(`Thành viên ${index + 1}: ID vượt giới hạn an toàn.`);
+    else if (!Number.isSafeInteger(Number(player.playerId)) && !(isUpdate && team.customId === 'YN' && /^\d{1,64}$/.test(player.playerId))) {
+      errors.push(`Thành viên ${index + 1}: ID vượt giới hạn an toàn.`);
+    }
     if (!player.playerName) errors.push(`Thành viên ${index + 1}: thiếu tên ingame.`);
     if (seen.has(player.playerId)) errors.push(`ID ${player.playerId} bị trùng trong đội.`);
     seen.add(player.playerId);
@@ -166,7 +168,7 @@ function parseQuick() {
 async function submit(isUpdate) {
   if (busy || renameLocked) return;
   const team = collectTeam();
-  const errors = validateClient(team);
+  const errors = validateClient(team, isUpdate);
   if (errors.length) return showNotice(errors.join(' '), 'bad');
   if (isUpdate && !activeEditToken) return showNotice('Hãy nhập ID thành viên và tải đội trước khi cập nhật.', 'bad');
   busy = true;

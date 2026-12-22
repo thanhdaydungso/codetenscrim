@@ -45,18 +45,18 @@ Admin: đăng nhập tại `/api/admin/login`; các API còn lại dùng session
 
 ## Blacklist và khóa đổi code tên
 
-Để đổi code tên và khóa ngay, dán danh sách vào **Đổi code và khóa hàng loạt** rồi bấm **Áp dụng và khóa**. Mỗi dòng có dạng `123456789 ĐÁ PHÒNG`. Hệ thống cập nhật các custom đã có UID, thêm UID còn thiếu vào custom YN và khóa vĩnh viễn theo UID. UID mới ở YN vào đội riêng để có thể mở khóa riêng từng tài khoản. Code tên xuất trong JSON của YN và có thể được gán cho nhiều UID. Có thể mở khóa hoặc đổi thời hạn sau. Mỗi lượt áp dụng có thay đổi lưu một bản sao dữ liệu trước khi ghi.
+Để gán code và xác minh nhiều UID cùng lúc, dùng **Đổi code và khóa hàng loạt**. Mỗi dòng có dạng `123456789 ĐÁ PHÒNG`. Hệ thống cập nhật code trong các custom đã có UID, thêm UID còn thiếu vào Custom YN và lưu khóa xác minh vĩnh viễn theo UID. Mỗi lượt áp dụng có thay đổi lưu một bản sao dữ liệu trước khi ghi.
 
 1. Đăng nhập BTC tại `/admin`, mở menu chức năng và chọn **Blacklist**. Tìm theo UID, code tên, tên nhân vật, loại hoặc lý do vi phạm.
-2. Nhập UID Free Fire, loại và lý do vi phạm. Có thể điền code tên đang dùng, tên nhân vật, ghi chú và liên kết hoặc mô tả bằng chứng. Nếu có code tên, hệ thống lưu vào custom YN. Bản ghi mới có trạng thái **Nghi vấn**.
-3. Chọn **Xác minh / khóa**, đặt thời hạn hoặc giữ **Vĩnh viễn**, rồi chọn **Xác nhận khóa**. Thời hạn hiển thị theo giờ thiết bị. Khi hết hạn, hệ thống tự cho phép đổi code tên trở lại nếu UID và code tên không còn khớp với khóa nào đang áp dụng.
-4. Dùng **Sửa**, **Mở khóa** hoặc **Xóa** tại từng bản ghi. Xóa bản ghi đang khóa cũng mở khóa và ghi lại thao tác. Lịch sử giữ thời điểm, UID, quản trị viên theo mật khẩu quản trị đã dùng, lý do và thời hạn, kể cả sau khi xóa bản ghi.
+2. Nhập UID Free Fire, loại và lý do vi phạm. Có thể điền code tên, tên nhân vật, ghi chú và bằng chứng. Bản ghi mới có trạng thái **Nghi vấn** và được lưu ngay vào Custom YN.
+3. Chọn **Xác minh / khóa** để áp dụng đối chiếu theo code tên và cặp UID/code tên trong thời hạn đã chọn. UID vẫn dành cho BTC chỉnh sửa code khi hết hạn hoặc sau khi dùng **Gỡ khóa xác minh**.
+4. Dùng **Sửa** để đổi code tên từ Blacklist hoặc mở đội trong Custom YN để sửa code. Dùng **Xóa** để đưa tài khoản ra khỏi Blacklist. Lịch sử lưu các thao tác xác minh và gỡ khóa, kể cả sau khi xóa bản ghi.
 
 Có thể dán danh sách hoặc chọn tệp TXT, CSV, XLS/XLSX, tối đa 5.000 UID và 2 MB mỗi tệp. Dữ liệu TXT có thể phân cách bằng dòng, khoảng trắng, dấu phẩy hoặc chấm phẩy. CSV và mỗi trang tính dùng cột có tiêu đề `UID` hoặc cột đầu tiên. Định dạng ô Excel là **Văn bản** để giữ nguyên cả số 0 đầu và UID có nhiều chữ số. UID được lưu dưới dạng chuỗi. Hệ thống coi UID chỉ khác số 0 ở đầu là trùng và giữ bản ghi đã có. Tất cả UID nhập hàng loạt bắt đầu ở trạng thái **Nghi vấn**.
 
-Khi có khóa đang áp dụng, backend kiểm tra UID, code tên và cặp UID/code tên đã lưu trong các custom. Nếu một thành viên bị khóa, cả yêu cầu tạo hoặc sửa đội có chứa thành viên đó bị từ chối. Các đường quản trị chỉnh sửa, xóa và nhập đội cũng kiểm tra khóa. File export vẫn giữ code tên đã lưu. API quản lý `/api/admin/blacklist` dùng phiên BTC hiện tại.
+Khi còn trong Blacklist, UID được giữ cố định và chỉ BTC được đổi code tên. Người chơi bị chặn tạo hoặc cập nhật đội có UID đó ở mọi custom. BTC cần xóa bản ghi khỏi Blacklist trước khi xóa thành viên tương ứng khỏi đội. API quản lý `/api/admin/blacklist` dùng phiên BTC hiện tại.
 
-Blacklist lấy code tên theo UID từ dữ liệu đội đã lưu của custom YN. Cập nhật code ở YN sẽ hiện trong Blacklist và file JSON xuất tiếp theo. Khi khởi động, server bổ sung các code hợp lệ còn thiếu ở YN từ bản ghi khóa còn hiệu lực hoặc đang nghi vấn. Nếu một code đã từng được đồng bộ và UID vẫn có đội ở YN, server giữ code đang dùng trong đội. Trong YN, code tên do BTC gán ở trạng thái nghi vấn chỉ đọc với người chơi. Trạng thái này chưa khóa người chơi ở các custom khác. Ô **Tải đội** ở YN tìm được cả UID trong Blacklist chưa có đội. UID chưa có code tên vẫn tra cứu được và cần được bổ sung code trước khi có thể đưa vào file xuất.
+Mỗi UID trong Blacklist có đúng một bản ghi đang hoạt động trong Custom YN. Khi trùng UID, server giữ thành viên trong đội đã có và dùng UID lưu trong Blacklist. Nếu BTC để trống code, hệ thống giữ code hiện tại trong YN hoặc dùng `BLACKLIST` cho UID mới. Khi khởi động, server áp dụng cùng quy tắc cho các bản ghi cũ. Blacklist, phần tra cứu và file JSON của YN cùng đọc code đã lưu trong đội.
 
 ### Nâng cấp dữ liệu
 
@@ -69,7 +69,7 @@ Blacklist lấy code tên theo UID từ dữ liệu đội đã lưu của custo
 
 Mỗi lần BTC tải `PlayerNameOverwrite.json`, backend chờ các thao tác ghi đang chạy hoàn tất rồi đọc snapshot mới từ Supabase (hoặc file JSON khi chạy offline). File được tạo trong bộ nhớ và trả trực tiếp với `Cache-Control: no-store`; không có file mẫu hoặc mảng dữ liệu export viết cứng.
 
-Team gửi hoặc cập nhật code tên được tự động lưu với trạng thái `approved`, không cần BTC duyệt thủ công, và được đưa vào lần export kế tiếp. API sẽ chặn tải khi PlayerID không hợp lệ, vượt `Number.MAX_SAFE_INTEGER` hoặc thuộc nhiều team. Trang BTC hiển thị thời gian đồng bộ, số team/player, số xung đột và bản xem trước dữ liệu.
+Team gửi hoặc cập nhật code tên được tự động lưu với trạng thái `approved` và được đưa vào lần export kế tiếp. API sẽ chặn tải khi PlayerID không hợp lệ hoặc thuộc nhiều team. Với UID dài được đồng bộ vào YN, file xuất giữ đủ chữ số của PlayerID và bản xem trước hiển thị UID dưới dạng chuỗi. Các custom khác áp dụng giới hạn `Number.MAX_SAFE_INTEGER`. Trang BTC hiển thị thời gian đồng bộ, số team/player, số xung đột và bản xem trước dữ liệu.
 
 Định dạng game chỉ có 15 `TeamID`, vì vậy `export-all` chỉ tạo file khi dữ liệu đã lưu thuộc đúng một custom. Nếu có nhiều custom, BTC phải chọn từng custom để tránh tạo `TeamID` trùng trong cùng file.
 

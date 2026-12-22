@@ -89,8 +89,11 @@ async function run() {
     assert.equal(suspect.uid, '0010001');
     assert.equal(suspect.codeName, original.players[0].playerName);
     assert(Number.isFinite(Date.parse(suspect.addedAt)));
+    const syncedOriginal = teamPayload('YN', original.teamName, ['0010001', 'YN.CỐ ĐỊNH'], ['10002', 'YN.TEAM']);
+    assert.deepEqual((await expect(200, url)).team.players, syncedOriginal.players);
     await expect(409, ADMIN, 'POST', { ...offense, uid: '10001' }, true);
-    await expect(200, url, 'PUT', original);
+    await denied(url, 'PUT', syncedOriginal);
+    await denied('/api/admin/teams/' + team.submissionId, 'PUT', original, true);
     await expect(400, ADMIN + '/10001/lock', 'POST', {}, true);
     await expect(200, ADMIN + '/10001/lock', 'POST', { expiresAt: null }, true);
     const found = await expect(200, PUBLIC + '/lookup', 'POST', { customId: 'YN', playerId: '10002' });
@@ -112,16 +115,19 @@ async function run() {
     }, true);
     const mp = await expect(200, '/api/admin/customs/MP/teams', 'GET', undefined, true);
     assert.deepEqual(mp, [], 'A rejected batch must write no teams');
-    assert.deepEqual((await expect(200, url)).team.players, original.players);
+    assert.deepEqual((await expect(200, url)).team.players, syncedOriginal.players);
 
     const codeEntry = { ...offense, uid: '10007', codeName: 'yn.team', category: 'room-kick' };
     await expect(201, ADMIN, 'POST', codeEntry, true);
     await expect(200, ADMIN + '/10007/lock', 'POST', { expiresAt: null }, true);
+    const adminRename = teamPayload('YN', original.teamName, ['0010001', 'BTC ĐÃ ĐỔI'], ['10002', 'YN.TEAM']);
+    await expect(200, '/api/admin/teams/' + team.submissionId, 'PUT', adminRename, true);
+    assert.equal((await expect(200, url)).team.players[0].playerName, 'BTC ĐÃ ĐỔI');
     await expect(200, ADMIN + '/10001/unlock', 'POST', undefined, true);
     await denied(url, 'PUT', replacement);
     await denied(PUBLIC, 'POST', teamPayload('MP', 'Đội mới', ['10002', 'YN.KHAC']));
     await expect(200, ADMIN + '/10007', 'DELETE', undefined, true);
-    await expect(200, url, 'PUT', original);
+    await denied(url, 'PUT', syncedOriginal);
     await expect(201, PUBLIC, 'POST', teamPayload('MP', 'Đội bình thường', ['10004', 'OK']));
 
     const importBatch = (text, file) => expect(201, ADMIN + '/import', 'POST', { ...offense, text, file }, true);
@@ -156,7 +162,7 @@ async function run() {
     assert(persisted.history.some(item => item.uid === '0010001' && item.action === 'unlocked'));
     await denied(url, 'PUT', replacement);
     await expect(200, ADMIN + '/10001/unlock', 'POST', undefined, true);
-    await expect(200, url, 'PUT', replacement);
+    await denied(url, 'PUT', replacement);
 
     const timedUid = '10012';
     const candidate = teamPayload('XN', 'Đội khóa có hạn', [timedUid, 'XN.CODE']);
@@ -165,7 +171,7 @@ async function run() {
     await expect(200, ADMIN + '/' + timedUid + '/lock', 'POST', { expiresAt }, true);
     await denied(PUBLIC, 'POST', candidate);
     await delay(Math.max(0, Date.parse(expiresAt) - Date.now()) + 25);
-    await expect(201, PUBLIC, 'POST', candidate);
+    await denied(PUBLIC, 'POST', candidate);
     const final = await expect(200, ADMIN, 'GET', undefined, true);
     assert.equal(final.entries.find(item => item.uid === timedUid).effectiveStatus, 'expired');
 
@@ -179,7 +185,7 @@ async function run() {
     const quick = ADMIN + '/quick-apply';
     await expect(400, quick, 'POST', {text:'20001 ĐÁ PHÒNG\n20003'}, true);
     await expect(400, quick, 'POST', {text:'20001 ĐÁ PHÒNG\n020001 CODE KHÁC'}, true);
-    await expect(400, quick, 'POST', {text:'20001 ĐÁ PHÒNG\n90071992547409931 UID DÀI'}, true);
+    await expect(400, quick, 'POST', {text:'20001 ĐÁ PHÒNG\n' + '9'.repeat(65) + ' UID DÀI'}, true);
     assert.equal(await fs.readFile(teamPath, 'utf8'), teamsBeforeQuickApply);
     const batch = { text: '20001 ĐÁ PHÒNG\r\n020001 ĐÁ PHÒNG\r\n20003 TUẤT\r\n20007 TUẤT' };
     assert.deepEqual(await expect(200, quick, 'POST', batch, true), {uidCount:3, teamCount:2, customCount:2, ynAddedCount:2});
@@ -202,7 +208,7 @@ async function run() {
     assert.equal(ynNew.renameLocked, true);
     assert.equal(ynNew.team.players[0].playerName, 'TUẤT');
     const ynSecond = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN', playerId:'20007'});
-    assert.notEqual(ynNew.team.id, ynSecond.team.id, 'An automatically added UID must be independently editable after unlock');
+    assert.notEqual(ynNew.team.id, ynSecond.team.id, 'An automatically added UID must be independently editable by Admin');
     const afterQuickApply = await expect(200, ADMIN, 'GET', undefined, true);
     assert.equal(afterQuickApply.entries.find(item => item.uid === '20001').evidence, offense.evidence);
     assert.equal(afterQuickApply.entries.find(item => item.uid === '20001').category, 'room-kick');
@@ -222,24 +228,29 @@ async function run() {
     await assert.rejects(fs.access(pendingPath), {code:'ENOENT'});
     assert((await fs.readdir(path.join(dir, 'backups'))).some(file => file.endsWith('blacklist-quick-apply-submissions.json')));
     await expect(200, ADMIN + '/20001/unlock', 'POST', undefined, true);
-    await expect(200, PUBLIC + '/' + yn.editToken, 'PUT', teamPayload('YN', 'Đội áp dụng nhanh', ['20001', 'YN.TỰ ĐỔI']));
+    const changedYn = teamPayload('YN', 'Đội áp dụng nhanh', ['20001', 'YN.BTC ĐỔI'], ['20005', 'GIỮ NGUYÊN']);
+    await denied(PUBLIC + '/' + yn.editToken, 'PUT', changedYn);
+    await expect(200, '/api/admin/teams/' + yn.submissionId, 'PUT', changedYn, true);
     await expect(200, ADMIN + '/20003/unlock', 'POST', undefined, true);
-    await expect(200, PUBLIC + '/' + ynNew.editToken, 'PUT', teamPayload('YN', ynNew.team.teamName, ['20003', 'MỞ KHÓA']));
+    const changedNew = teamPayload('YN', ynNew.team.teamName, ['20003', 'BTC ĐỔI CODE']);
+    await denied(PUBLIC + '/' + ynNew.editToken, 'PUT', changedNew);
+    await expect(200, '/api/admin/teams/' + ynNew.team.id, 'PUT', changedNew, true);
     assert.equal((await expect(200, PUBLIC + '/' + ynSecond.editToken)).renameLocked, true);
     const codesAfterUnlock = (await expect(200, ADMIN, 'GET', undefined, true)).entries;
-    assert.equal(codesAfterUnlock.find(entry => entry.uid === '20001').codeName, 'YN.TỰ ĐỔI');
-    assert.equal(codesAfterUnlock.find(entry => entry.uid === '20003').codeName, 'MỞ KHÓA');
-    await expect(409, PUBLIC, 'POST', teamPayload('YN', 'Đội trùng UID', ['020003', 'CODE TRÙNG']));
+    assert.equal(codesAfterUnlock.find(entry => entry.uid === '20001').codeName, 'YN.BTC ĐỔI');
+    assert.equal(codesAfterUnlock.find(entry => entry.uid === '20003').codeName, 'BTC ĐỔI CODE');
+    await denied(PUBLIC, 'POST', teamPayload('YN', 'Đội trùng UID', ['020003', 'CODE TRÙNG']));
     await expect(200, ADMIN + '/20003', 'PUT', { ...offense, reason: 'Cập nhật lý do' }, true);
-    assert.equal((await expect(200, ADMIN, 'GET', undefined, true)).entries.find(entry => entry.uid === '20003').codeName, 'MỞ KHÓA');
+    assert.equal((await expect(200, ADMIN, 'GET', undefined, true)).entries.find(entry => entry.uid === '20003').codeName, 'BTC ĐỔI CODE');
     await expect(200, ADMIN + '/20003/lock', 'POST', {expiresAt:null}, true);
     const relocked = await expect(200, ADMIN, 'GET', undefined, true);
-    assert.equal(relocked.history[0].codeName, 'MỞ KHÓA');
+    assert.equal(relocked.history[0].codeName, 'BTC ĐỔI CODE');
     await expect(200, ADMIN + '/20003/unlock', 'POST', undefined, true);
-    await expect(200, '/api/admin/teams/' + ynNew.team.id, 'DELETE', undefined, true);
-    const removedFromYn = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN', playerId:'20003'});
-    assert.equal(removedFromYn.blacklistOnly, true);
-    assert.equal(removedFromYn.team.players[0].playerName, '');
+    await denied('/api/admin/teams/' + ynNew.team.id, 'DELETE', undefined, true);
+    await denied('/api/admin/teams/' + ynNew.team.id, 'PUT', { ...changedNew, customId:'MP' }, true);
+    await denied('/api/admin/teams/' + ynNew.team.id, 'PUT', {
+      ...changedNew, players:[{ ...changedNew.players[0], playerNation:'THAY ĐỔI' }]
+    }, true);
 
     const manual = { ...offense, uid:'20006', codeName:'CODE THỦ CÔNG' };
     await expect(201, ADMIN, 'POST', manual, true);
@@ -252,7 +263,7 @@ async function run() {
     assert.deepEqual(ownedStatus, {renameLocked:true,teamLocked:true});
     await denied(PUBLIC + '/' + manualYn.editToken, 'PUT', teamPayload('MP', 'Đội thay thế', ['20009', 'THAY THẾ']));
     await denied(PUBLIC, 'POST', teamPayload('YN', 'Đội khác tại YN', ['020006', 'ĐỔI CODE']));
-    await expect(201, PUBLIC, 'POST', teamPayload('MP', 'Đội nghi vấn tại MP', ['20006', 'MP.BÌNH THƯỜNG']));
+    await denied(PUBLIC, 'POST', teamPayload('MP', 'Đội nghi vấn tại MP', ['20006', 'MP.BÌNH THƯỜNG']));
     await expect(200, ADMIN + '/20006', 'PUT', {...manual, codeName:'CODE SỬA'}, true);
     assert.equal((await expect(200, PUBLIC + '/' + manualYn.editToken)).team.players[0].playerName, 'CODE SỬA');
     assert(!(await expect(200, ADMIN, 'GET', undefined, true)).entries.some(entry => entry.uid === '90071992547409931'));
@@ -260,14 +271,19 @@ async function run() {
     const uidOnly = '10008';
     await expect(200, ADMIN + '/' + uidOnly + '/lock', 'POST', {expiresAt:null}, true);
     const foundOnly = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN',playerId:uidOnly});
-    assert.equal(foundOnly.blacklistOnly, true);
+    assert(foundOnly.editToken);
     assert.equal(foundOnly.renameLocked, true);
-    assert.equal(foundOnly.editToken, undefined);
-    assert.deepEqual(foundOnly.team.players, [{playerId:uidOnly,playerName:''}]);
+    assert.deepEqual(foundOnly.team.players, [{playerId:uidOnly,playerName:'BLACKLIST'}]);
     assert(!JSON.stringify(foundOnly).includes(offense.evidence));
     const longLookup = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN',playerId:'90071992547409930'});
-    assert.equal(longLookup.blacklistOnly, true);
+    assert(longLookup.editToken);
     assert.equal(longLookup.team.players[0].playerId, '90071992547409930');
+    assert.equal(longLookup.team.players[0].playerName, 'BLACKLIST');
+    await expect(200, '/api/admin/teams/' + longLookup.team.id, 'PUT',
+      teamPayload('YN', longLookup.team.teamName, ['90071992547409930', 'UID DÀI']), true);
+    const exportRaw = await fetch(baseUrl + '/api/admin/export/YN', {headers:{Cookie:cookie}});
+    assert.equal(exportRaw.status, 200);
+    assert.match(await exportRaw.text(), /"PlayerID": 90071992547409930,\s*"PlayerNameOverwrite": "UID DÀI"/);
 
     // An older Blacklist entry with a code is migrated to the real YN roster at startup.
     const legacyData = JSON.parse(await fs.readFile(dataPath, 'utf8'));
@@ -276,24 +292,45 @@ async function run() {
       ...offense, uid:legacyUid, codeName:'CODE TỪ BLACKLIST CŨ',
       status:'verified', expiresAt:null, addedAt:new Date().toISOString(), updatedAt:new Date().toISOString(), ynSynced:true
     };
+    legacyData.entries['20010'] = {
+      ...offense, uid:'020010', codeName:'', status:'unlocked', expiresAt:null,
+      addedAt:new Date().toISOString(), updatedAt:new Date().toISOString()
+    };
     legacyData.entries['20001'].codeName = 'BẢN SAO CŨ';
+    const legacyTeams = JSON.parse(await fs.readFile(teamPath, 'utf8'));
+    legacyTeams.push({
+      ...legacyTeams.find(item => item.id === yn.submissionId),
+      id:'legacy-duplicate', editToken:'f'.repeat(48), teamName:'Đội YN cũ trùng UID', teamSlot:9998,
+      players:[{playerId:'00020001', playerName:'CODE TRÙNG'}, {playerId:'20888', playerName:'THÀNH VIÊN CŨ'}]
+    });
     await stop();
     await fs.writeFile(dataPath, JSON.stringify(legacyData));
+    await fs.writeFile(teamPath, JSON.stringify(legacyTeams));
     await start();
     const legacy = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN',playerId:legacyUid});
     assert(legacy.editToken);
     assert.equal(legacy.team.players[0].playerName, 'CODE TỪ BLACKLIST CŨ');
     assert.equal(legacy.renameLocked, true);
-    assert.equal((await expect(200, ADMIN, 'GET', undefined, true)).entries.find(entry => entry.uid === '20001').codeName, 'YN.TỰ ĐỔI');
+    assert.equal((await expect(200, ADMIN, 'GET', undefined, true)).entries.find(entry => entry.uid === '20001').codeName, 'YN.BTC ĐỔI');
+    const legacyWithoutCode = await expect(200, PUBLIC + '/lookup', 'POST', {customId:'YN',playerId:'20010'});
+    assert(legacyWithoutCode.renameLocked);
+    assert.deepEqual(legacyWithoutCode.team.players, [{playerId:'020010', playerName:'BLACKLIST'}]);
     const exportedLegacy = await call('/api/admin/export/YN', 'GET', undefined, true);
+    assert.equal(exportedLegacy.status, 200);
     assert(exportedLegacy.result.PlayerNameList.some(player => player.PlayerID === 20008 && player.PlayerNameOverwrite === 'CODE TỪ BLACKLIST CŨ'));
-    assert(!exportedLegacy.result.PlayerNameList.some(player => player.PlayerID === Number(uidOnly)), 'UID without a code must not block YN export');
+    assert(exportedLegacy.result.PlayerNameList.some(player => player.PlayerID === Number(uidOnly) && player.PlayerNameOverwrite === 'BLACKLIST'));
+    assert.equal(exportedLegacy.result.PlayerNameList.filter(player => player.PlayerID === 20001).length, 1);
+    assert(exportedLegacy.result.PlayerNameList.some(player => player.PlayerID === 20888));
     await expect(200, ADMIN + '/' + legacyUid + '/unlock', 'POST', undefined, true);
-    await expect(200, PUBLIC + '/' + legacy.editToken, 'PUT', teamPayload('YN', legacy.team.teamName, [legacyUid, 'ĐỔI SAU MỞ KHÓA']));
+    const updatedLegacy = teamPayload('YN', legacy.team.teamName, [legacyUid, 'BTC ĐỔI CODE CŨ']);
+    await denied(PUBLIC + '/' + legacy.editToken, 'PUT', updatedLegacy);
+    await expect(200, '/api/admin/teams/' + legacy.team.id, 'PUT', updatedLegacy, true);
     await stop();
     await start();
-    assert.equal((await expect(200, PUBLIC + '/' + legacy.editToken)).team.players[0].playerName, 'ĐỔI SAU MỞ KHÓA');
-    console.log('PASS Blacklist: role restrictions, imports, expiry, shared YN records, legacy sync, lookup-only UIDs, export, unlock and restart.');
+    assert.equal((await expect(200, PUBLIC + '/' + legacy.editToken)).team.players[0].playerName, 'BTC ĐỔI CODE CŨ');
+    await expect(200, ADMIN + '/' + legacyUid, 'DELETE', undefined, true);
+    await expect(200, PUBLIC + '/' + legacy.editToken, 'PUT', updatedLegacy);
+    console.log('PASS Blacklist: full YN roster and export, fixed IDs, admin-only names, imports, expiry, legacy sync and restart.');
   } finally {
     await stop();
     await fs.rm(dir, { recursive: true, force: true });

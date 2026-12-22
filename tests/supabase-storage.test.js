@@ -118,6 +118,7 @@ async function start(dataDir, cloudUrl) {
     assert.equal((await result.json()).PlayerNameList[0].PlayerNameOverwrite, 'CLOUD.PLAYER');
     result = await admin('/api/admin/blacklist', 'POST', {uid:'123456789', category:'hack', reason:'Cloud lock test'});
     assert.equal(result.status, 201);
+    assert.equal(cloudState.teams.find(item => item.customId === 'YN').players[0].playerName, 'BLACKLIST');
     result = await admin('/api/admin/blacklist/123456789/lock', 'POST', {expiresAt:null});
     assert.equal(result.status, 200);
     const beforeApply = cloudState.revision;
@@ -166,9 +167,15 @@ async function start(dataDir, cloudUrl) {
     assert.equal(result.status, 200);
     const ynTeam = cloudState.teams.find(item => item.customId === 'YN' && item.players[0].playerId === '234567890');
     const blacklistAfterUnlock = clone(cloudState.blacklist);
+    const updatedYn = {teamName:ynTeam.teamName, players:[{playerId:'234567890',playerName:'CLOUD.YN.NEW'}]};
     result = await fetch(appUrl + '/api/submissions/' + ynTeam.editToken, {
       method:'PUT', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({teamName:ynTeam.teamName, players:[{playerId:'234567890',playerName:'CLOUD.YN.NEW'}]})
+      body:JSON.stringify(updatedYn)
+    });
+    assert.equal(result.status, 423);
+    result = await fetch(appUrl + '/api/admin/teams/' + ynTeam.id, {
+      method:'PUT', headers:{'Content-Type':'application/json', Cookie:nextCookie},
+      body:JSON.stringify(updatedYn)
     });
     assert.equal(result.status, 200);
     assert.deepEqual(cloudState.blacklist, blacklistAfterUnlock, 'A YN rename only needs to update the roster');
