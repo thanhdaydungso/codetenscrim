@@ -99,6 +99,8 @@ async function start(dataDir, cloudUrl) {
     await assert.rejects(missing.read('teams'), /schema.sql/);
     const broken = new SupabaseStorage({url: cloudUrl, secret, fetchImpl: async () => { throw new Error(secret); }});
     await assert.rejects(broken.read('teams'), error => error.status === 503 && !error.message.includes(secret));
+    const malformed = new SupabaseStorage({url: cloudUrl, secret, fetchImpl: async () => new Response('{')});
+    await assert.rejects(malformed.read('blacklist'), error => error.status === 503);
     // Application integration against the RPC contract. No production data is touched.
     cloudState = null;
     await start(dataDir, cloudUrl);
@@ -126,10 +128,15 @@ async function start(dataDir, cloudUrl) {
     assert.equal(result.status, 200);
     assert.equal(cloudState.revision, beforeApply + 1, 'Quick apply must write one revision');
     assert.equal(backups.find(item => item.label === 'blacklist-quick-apply').state.teams[0].players[0].playerName, 'CLOUD.PLAYER');
+    assert.equal(cloudState.blacklist.entries['123456789'].reason, 'Cloud lock test');
     assert.equal(cloudState.blacklist.entries['234567890'].status, 'verified');
     assert.equal(cloudState.blacklist.entries['234567890'].reason, 'TUẤT');
     assert.deepEqual(cloudState.teams, [team]);
+    result = await admin('/api/admin/blacklist/123456789', 'PUT', { reason: 'ĐÁ PHÒNG' });
+    assert.equal(result.status, 200);
+    const readsBeforeExport = reads;
     result = await admin('/api/admin/export/' + custom.id);
+    assert.equal(reads, readsBeforeExport + 1, 'Export must use a single fresh snapshot');
     assert.deepEqual((await result.json()).PlayerNameList.map(p => [p.PlayerNameOverwrite, p.PlayerNation]),
       [['ĐÁ PHÒNG', 'ĐÁ PHÒNG'], ['TUẤT', 'TUẤT']]);
     assert(!fs.existsSync(path.join(dataDir, 'submissions.json')), 'Cloud writes must not require local data files');
@@ -170,6 +177,7 @@ async function start(dataDir, cloudUrl) {
     cloudState.blacklist = null;
     result = await fetch(appUrl + '/api/admin/export/YN', {headers});
     assert.equal(result.status, 503);
+    assert.equal(result.headers.get('content-disposition'), null);
     cloudState.blacklist = stored;
     const before = clone(cloudState.customs);
     result = await fetch(appUrl + '/api/admin/customs/' + custom.id + '?confirm=yes', {method:'DELETE',headers:{Cookie:nextCookie}});

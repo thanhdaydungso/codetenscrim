@@ -17,6 +17,10 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
+function uidKey(value) {
+  return value.trim().replace(/^0+(?=\d)/, '');
+}
+
 function customIdFromUrl() {
   const match = location.pathname.match(/^\/custom\/([^/]+)/);
   return match ? decodeURIComponent(match[1]).toUpperCase() : new URLSearchParams(location.search).get('custom')?.toUpperCase();
@@ -35,7 +39,9 @@ async function api(path, options = {}) {
     const result = await response.json();
     if (!response.ok || !result.success) {
       const detail = result.errors?.length ? ` ${result.errors.join(' ')}` : '';
-      throw Object.assign(new Error((result.message || 'Yêu cầu thất bại.') + detail), { code: result.code });
+      throw Object.assign(new Error((result.message || 'Yêu cầu thất bại.') + detail), {
+        code: result.code, status: response.status
+      });
     }
     return result;
   } finally { document.dispatchEvent(new Event('ui-request-end')); }
@@ -67,7 +73,12 @@ function setRenameState(locked, teamLocked = false, entries = []) {
   $('#renameLockNotice').hidden = !locked;
   $('#teamName').readOnly = teamLocked;
   $('#parseQuick').disabled = teamLocked;
-  memberList.querySelectorAll('input').forEach(input => { input.readOnly = teamLocked; });
+  const blockedIds = new Set(entries.map(entry => uidKey(entry.uid)));
+  for (const row of memberList.children) {
+    const id = row.querySelector('.player-id');
+    id.readOnly = teamLocked;
+    row.querySelector('.player-name').readOnly = teamLocked || blockedIds.has(uidKey(id.value));
+  }
   memberList.querySelectorAll('.remove-member').forEach(button => { button.disabled = teamLocked; });
   renumber();
   updateFormButtons();
@@ -108,19 +119,17 @@ function collectTeam() {
   };
 }
 
-function validateClient(team, isUpdate) {
+function validateClient(team) {
   const errors = [];
   if (team.teamName.length < 2 || team.teamName.length > 40) errors.push('Tên team phải có từ 2 đến 40 ký tự.');
   if (!team.players.length) errors.push('Phải có ít nhất 1 thành viên.');
   const seen = new Set();
   team.players.forEach((player, index) => {
-    if (!/^\d+$/.test(player.playerId)) errors.push(`Thành viên ${index + 1}: ID chỉ được chứa số.`);
-    else if (!Number.isSafeInteger(Number(player.playerId)) && !(isUpdate && team.customId === 'YN' && /^\d{1,64}$/.test(player.playerId))) {
-      errors.push(`Thành viên ${index + 1}: ID vượt giới hạn an toàn.`);
-    }
+    if (!/^\d{1,64}$/.test(player.playerId)) errors.push(`Thành viên ${index + 1}: ID phải gồm 1 đến 64 chữ số.`);
     if (!player.playerName) errors.push(`Thành viên ${index + 1}: thiếu tên ingame.`);
-    if (seen.has(player.playerId)) errors.push(`ID ${player.playerId} bị trùng trong đội.`);
-    seen.add(player.playerId);
+    const uid = uidKey(player.playerId);
+    if (seen.has(uid)) errors.push(`ID ${player.playerId} bị trùng trong đội.`);
+    seen.add(uid);
   });
   return errors;
 }
@@ -135,7 +144,7 @@ function parseQuickLine(raw, lineNumber) {
   const name = `${line.slice(0, match.index)} ${line.slice(match.index + id.length)}`
     .replace(/^[\s.|,:;\-–—]+|[\s.|,:;\-–—]+$/g, '').trim();
   if (!name) return { error: 'Không tìm thấy tên ingame.', lineNumber, raw };
-  if (!Number.isSafeInteger(Number(id))) return { error: 'ID vượt Number.MAX_SAFE_INTEGER.', lineNumber, raw };
+  if (id.length > 64) return { error: 'ID vượt quá 64 chữ số.', lineNumber, raw };
   return { playerId: id, playerName: name, lineNumber };
 }
 
@@ -150,7 +159,11 @@ function parseQuick() {
   const players = parsed.filter(item => !item.error);
   const duplicateIds = new Set();
   const seen = new Set();
-  players.forEach(player => { if (seen.has(player.playerId)) duplicateIds.add(player.playerId); seen.add(player.playerId); });
+  players.forEach(player => {
+    const uid = uidKey(player.playerId);
+    if (seen.has(uid)) duplicateIds.add(player.playerId);
+    seen.add(uid);
+  });
   duplicateIds.forEach(id => errors.push({ lineNumber: '—', raw: id, error: 'ID bị trùng trong ô nhập nhanh.' }));
   if (errors.length) {
     $('#parseErrors').innerHTML = errors.map(item => `<div>Dòng ${item.lineNumber}: ${escapeHtml(item.raw)} — ${escapeHtml(item.error)}</div>`).join('');
@@ -169,7 +182,7 @@ function parseQuick() {
 async function submit(isUpdate) {
   if (busy || renameLocked) return;
   const team = collectTeam();
-  const errors = validateClient(team, isUpdate);
+  const errors = validateClient(team);
   if (errors.length) return showNotice(errors.join(' '), 'bad');
   if (isUpdate && !activeEditToken) return showNotice('Hãy nhập ID thành viên và tải đội trước khi cập nhật.', 'bad');
   busy = true;
@@ -203,7 +216,7 @@ async function submit(isUpdate) {
 async function loadEdit() {
   if (busy || !currentCustom) return;
   const playerId = $('#editPlayerId').value.trim();
-  if (!/^\d{1,64}$/.test(playerId) || (currentCustom.id !== 'YN' && !Number.isSafeInteger(Number(playerId)))) {
+  if (!/^\d{1,64}$/.test(playerId)) {
     return showNotice('ID game không hợp lệ.', 'bad');
   }
   busy = true;
@@ -224,6 +237,15 @@ async function loadEdit() {
       $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else showNotice('Đã tải thông tin đội. Bạn có thể chỉnh sửa rồi bấm “Cập nhật thông tin”.');
   } catch (error) {
+    if (blacklistLookupOnly && error.status === 404) {
+      // A Blacklist-only lookup has no saved team to restore.
+      blacklistLookupOnly = false;
+      $('#teamName').value = '';
+      memberList.innerHTML = '';
+      addMember({ playerId });
+      setRenameState(false);
+      return showNotice('UID này chưa có đội trong Custom. Bạn có thể đăng ký đội mới.');
+    }
     if (!lockedTeam) activeEditToken = '';
     if (error.code === 'RENAME_LOCKED') {
       notice.className = 'notice';

@@ -60,7 +60,8 @@ function readData(file, fallback) {
 async function readBlacklist() {
   if (storage) return storage.read('blacklist');
   try {
-    const value = JSON.parse(await fsp.readFile(BLACKLIST_FILE, 'utf8'));
+    const bytes = await fsp.readFile(BLACKLIST_FILE);
+    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (blacklist.isBlacklist(value)) return value;
   } catch (error) {
     if (error.code === 'ENOENT') throw blacklist.problem(503, 'Thiếu tệp Blacklist.');
@@ -299,7 +300,11 @@ function blacklistStatus(data, players) {
   return [...reasons].map(([uid, reason]) => ({ uid, reason }));
 }
 
-function assertAdminTeamEdit(data, current, updated) {
+function playerNation(player, team) {
+  return cleanText(player.playerNation || team.playerNation || team.teamName, 40);
+}
+
+function protectAdminTeamEdit(data, current, updated) {
   const before = new Map(current.players.map(player => [player.playerId, player]));
   const after = new Map(updated.players.map(player => [player.playerId, player]));
   for (const player of [...current.players, ...updated.players]) {
@@ -309,10 +314,14 @@ function assertAdminTeamEdit(data, current, updated) {
     const next = after.get(player.playerId);
     if (!original || !next || updated.customId !== current.customId ||
         original.playerName !== next.playerName ||
-        (original.playerNation || '') !== (next.playerNation || '')) {
+        (original.playerNation || '') !== (next.playerNation || '') ||
+        playerNation(original, current) !== playerNation(next, updated)) {
       throw renameLockedError(entry);
     }
   }
+  // Keep the stored row intact when BTC edits another member of the team.
+  updated.players = updated.players.map(player =>
+    blacklist.playerEntry(data, player) ? before.get(player.playerId) : player);
 }
 
 function assertPlayersUnlocked(data, ...lists) {
@@ -326,7 +335,7 @@ function assertPlayersUnlocked(data, ...lists) {
 }
 
 function renameLockedError(entry) {
-  return Object.assign(blacklist.problem(423, blacklist.LOCK_TITLE), { code: 'RENAME_LOCKED', reason: entry.reason });
+  return Object.assign(blacklist.problem(423, blacklist.LOCK_TITLE), { code: 'RENAME_LOCKED', uid: entry.uid, reason: entry.reason });
 }
 
 function normalizeColor(value, fallback = '#FFFFFF') {
@@ -352,7 +361,7 @@ function publicCustom(custom, teams, cfg) {
   };
 }
 
-function validatePlayers(input, maxPlayers, existingIds = new Set()) {
+function validatePlayers(input, maxPlayers) {
   const errors = [];
   const players = Array.isArray(input) ? input : [];
   if (players.length < 1) errors.push('Phải có ít nhất 1 thành viên.');
@@ -362,33 +371,33 @@ function validatePlayers(input, maxPlayers, existingIds = new Set()) {
   players.forEach((player, index) => {
     const playerName = cleanText(player?.playerName, 50);
     const playerId = String(player?.playerId ?? '').trim();
-    const uid = blacklist.uidKey(playerId) || playerId;
-    const numeric = /^\d+$/.test(playerId);
-    const inRange = Number.isSafeInteger(Number(playerId)) || existingIds.has(playerId);
+    const uid = blacklist.uidKey(player?.playerId);
     const playerNation = cleanText(player?.playerNation, 40);
     if (!playerName) errors.push(`Thành viên ${index + 1}: thiếu tên ingame.`);
-    if (!numeric) errors.push(`Thành viên ${index + 1}: ID game chỉ được chứa số.`);
-    else if (!inRange) errors.push(`Thành viên ${index + 1}: ID vượt Number.MAX_SAFE_INTEGER.`);
+    if (!uid) {
+      errors.push(`Thành viên ${index + 1}: ID game phải gồm 1 đến 64 chữ số. Hãy gửi ID dài dưới dạng chuỗi.`);
+      return;
+    }
     if (seen.has(uid)) {
       errors.push(`Thành viên ${index + 1}: ID ${playerId} bị trùng trong đội.`);
       return;
     }
     seen.add(uid);
-    if (playerName && numeric && inRange) {
+    if (playerName) {
       normalized.push({ playerId, playerName, ...(playerNation ? { playerNation } : {}) });
     }
   });
   return { errors, players: normalized };
 }
 
-function validateTeamInput(input, cfg, options = {}) {
+function validateTeamInput(input, cfg) {
   const teamName = cleanText(input.teamName, 40);
-  const customId = normalizeCustomId(input.customId || options.customId);
+  const customId = normalizeCustomId(input.customId);
   const contact = cleanText(input.contact, 100);
   const note = cleanText(input.note, 300);
   const colorInput = cleanText(input.color, 7);
   const color = /^#[0-9a-fA-F]{6}$/.test(colorInput) ? normalizeColor(colorInput, '#FFFFFF') : '';
-  const playerResult = validatePlayers(input.players, cfg.maxPlayersPerTeam, options.existingIds);
+  const playerResult = validatePlayers(input.players, cfg.maxPlayersPerTeam);
   const errors = [...playerResult.errors];
   if (teamName.length < 2) errors.push('Tên team phải có từ 2 đến 40 ký tự.');
   if (!customId) errors.push('Chưa chọn custom.');
@@ -466,19 +475,13 @@ function prepareExport(custom, teams, cfg, data) {
     (team.players || []).forEach((player, index) => {
       rawPlayerCount += 1;
       const storedId = String(player?.playerId ?? '').trim();
-      const uid = blacklist.uidKey(storedId);
-      const playerId = uid || storedId;
-      const entry = data.entries[uid];
-      const playerName = entry ? entry.reason : cleanText(player?.playerName, 50);
-      if (!/^\d+$/.test(playerId)) {
-        validationErrors.push({ playerId, team: team.teamName, customId: custom.id, reason: 'PlayerID chỉ được chứa chữ số.' });
+      const playerId = blacklist.uidKey(player?.playerId);
+      if (!playerId) {
+        validationErrors.push({ playerId: storedId, team: team.teamName, customId: custom.id, reason: 'PlayerID phải gồm 1 đến 64 chữ số và giữ nguyên giá trị.' });
         return;
       }
-      if (!Number.isSafeInteger(Number(playerId)) && !entry && !(custom.id === 'YN' && uid)) {
-        validationErrors.push({ playerId, team: team.teamName, customId: custom.id, reason: 'PlayerID vượt giới hạn số an toàn của JSON/JavaScript.' });
-        return;
-      }
-      if (!playerName) {
+      const playerName = cleanText(player?.playerName, 50);
+      if (!playerName && !data.entries[playerId]) {
         validationErrors.push({ playerId, team: team.teamName, customId: custom.id, reason: 'Tên ingame đang để trống.' });
         return;
       }
@@ -508,30 +511,33 @@ function prepareExport(custom, teams, cfg, data) {
     .filter(([, owners]) => owners.size > 1)
     .map(([playerId, owners]) => ({ playerId, teams: [...owners.values()] }));
 
-  const PlayerNameList = [];
+  const exportRows = new Map();
   for (const [uid, { player, playerName, team }] of recordsById) {
-    const entry = data.entries[uid];
-    PlayerNameList.push({
+    exportRows.set(uid, {
       PlayerID: exportPlayerId(uid),
       PlayerNameOverwrite: playerName,
-      PlayerNation: entry ? entry.reason : cleanText(player.playerNation || team.playerNation || team.teamName, 40),
+      PlayerNation: playerNation(player, team),
       Color: normalizeColor(team.color, cfg.defaultColor || '#FFFFFF')
     });
   }
+  // Map.set replaces an existing UID in place and appends Blacklist-only UIDs.
   const entries = Object.entries(data.entries);
   for (const [uid, entry] of entries) {
-    if (recordsById.has(uid)) continue;
-    PlayerNameList.push({
+    exportRows.set(uid, {
       PlayerID: exportPlayerId(uid),
       PlayerNameOverwrite: entry.reason,
       PlayerNation: entry.reason,
-      Color: normalizeColor(cfg.defaultColor, '#FFFFFF')
+      Color: exportRows.get(uid)?.Color || normalizeColor(cfg.defaultColor, '#FFFFFF')
     });
   }
-  const latestTime = [custom.updatedAt, ...approved.map(team => team.updatedAt || team.createdAt),
-    ...entries.map(([, entry]) => entry.updatedAt || entry.addedAt)]
-    .map(value => Date.parse(value || 0) || 0)
-    .reduce((latest, value) => Math.max(latest, value), 0);
+  const PlayerNameList = [...exportRows.values()];
+  let latestTime = Date.parse(custom.updatedAt) || 0;
+  for (const team of approved) {
+    latestTime = Math.max(latestTime, Date.parse(team.updatedAt || team.createdAt) || 0);
+  }
+  for (const [, entry] of entries) {
+    latestTime = Math.max(latestTime, Date.parse(entry.updatedAt || entry.addedAt) || 0);
+  }
 
   return {
     output: {
@@ -553,26 +559,34 @@ function prepareExport(custom, teams, cfg, data) {
   };
 }
 
-function buildExport(custom, teams, cfg, data = { entries: {} }) {
+function buildExport(custom, teams, cfg, data) {
+  if (!blacklist.isBlacklist(data)) throw blacklist.problem(503, 'Không đọc được dữ liệu Blacklist.');
   return prepareExport(custom, teams, cfg, data).output;
 }
 
 function readExportSnapshot() {
   return withWriteLock(async () => {
+    if (storage) {
+      const { blacklist: data, customs: latestCustoms, teams: latestTeams } = await storage.snapshot();
+      return { data, latestCustoms, latestTeams };
+    }
     const data = await readBlacklist();
-    const latestCustoms = await readData(CUSTOM_FILE, initialCustoms());
-    const latestTeams = await readData(TEAM_FILE, []);
-    return { data, latestCustoms, latestTeams };
+    try {
+      const latestCustoms = readSeed(CUSTOM_FILE);
+      const latestTeams = readSeed(TEAM_FILE);
+      if (Array.isArray(latestCustoms) && Array.isArray(latestTeams)) {
+        return { data, latestCustoms, latestTeams };
+      }
+    } catch {}
+    throw blacklist.problem(503, 'Không đọc được dữ liệu Custom để xuất file.');
   });
 }
 
 function sendExportError(res, prepared) {
   if (prepared.validationErrors.length) {
-    const unsafe = prepared.validationErrors.find(error => error.reason.includes('giới hạn số an toàn'));
     return json(res, 422, {
       success: false,
-      message: unsafe ? 'PlayerID vượt giới hạn số an toàn của JSON/JavaScript.' : 'Không thể xuất file vì dữ liệu player chưa hợp lệ.',
-      ...(unsafe ? { playerId: unsafe.playerId } : {}),
+      message: 'Không thể xuất file vì dữ liệu player chưa hợp lệ.',
       errors: prepared.validationErrors
     });
   }
@@ -718,15 +732,13 @@ async function handlePublicApi(req, res, url, cfg) {
   if (req.method === 'POST' && url.pathname === '/api/submissions/lookup') {
     const body = await parseBody(req);
     const customId = normalizeCustomId(body.customId);
-    const playerId = String(body.playerId ?? '').trim();
-    const uid = blacklist.uidKey(playerId);
+    const uid = blacklist.uidKey(body.playerId);
     if (!uid) return apiError(res, 400, 'ID game không hợp lệ.');
     const data = await readBlacklist();
     const custom = customs.find(item => item.id === customId);
     const listed = custom && data.entries[uid];
     const matchingTeams = teams.filter(item => item.customId === customId && item.players.some(player => blacklist.uidKey(player.playerId) === uid));
     const approved = matchingTeams.find(item => item.status === 'approved');
-    if (!approved && !listed && !Number.isSafeInteger(Number(uid))) return apiError(res, 400, 'ID game không hợp lệ.');
     if (!approved && listed) {
       const player = { playerId: listed.uid, playerName: listed.reason };
       return apiSuccess(res, 200, 'Đã tìm thấy UID trong Blacklist.', {
@@ -760,8 +772,7 @@ async function handlePublicApi(req, res, url, cfg) {
       if (index < 0) return apiError(res, 404, 'Mã chỉnh sửa không hợp lệ.');
       const current = latestTeams[index];
       const custom = latestCustoms.find(item => item.id === current.customId);
-      const existingIds = new Set(current.players.map(player => player.playerId));
-      const checked = validateTeamInput({ ...body, customId: current.customId }, cfg, { existingIds });
+      const checked = validateTeamInput({ ...body, customId: current.customId }, cfg);
       assertPlayersUnlocked(await readBlacklist(), current.players, body.players);
       if (!custom || custom.locked) return apiError(res, 409, 'Custom đã bị BTC khóa, không thể cập nhật.');
       if (checked.errors.length) return apiError(res, 400, 'Thông tin đội chưa hợp lệ.', checked.errors);
@@ -800,7 +811,9 @@ async function handleBlacklistApi(req, res, pathname, admin) {
         await backupFiles('blacklist-quick-apply', [BLACKLIST_FILE]);
         await writeJsonAtomic(BLACKLIST_FILE, data);
       }
-      return apiSuccess(res, 200, 'Đã khóa ' + entries.size + ' UID.', { uidCount: entries.size, lockCount });
+      const duplicates = entries.size - lockCount;
+      return apiSuccess(res, 200, `Đã khóa ${lockCount} UID. Bỏ qua ${duplicates} UID đã có trong Blacklist.`,
+        { uidCount: entries.size, lockCount, duplicates });
     });
   }
 
@@ -922,10 +935,9 @@ async function handleAdminApi(req, res, url, cfg) {
   }
 
 
-  const teams = await readData(TEAM_FILE, []);
-  const customs = await readData(CUSTOM_FILE, initialCustoms());
-
   if (req.method === 'GET' && url.pathname === '/api/admin/customs') {
+    const teams = await readData(TEAM_FILE, []);
+    const customs = await readData(CUSTOM_FILE, initialCustoms());
     return apiSuccess(res, 200, 'Đã tải dữ liệu quản trị.', customs.map(item => publicCustom(item, teams, cfg)));
   }
 
@@ -978,6 +990,7 @@ async function handleAdminApi(req, res, url, cfg) {
 
   if (customMatch && req.method === 'DELETE') {
     const id = normalizeCustomId(decodeURIComponent(customMatch[1]));
+    const customs = await readData(CUSTOM_FILE, initialCustoms());
     if (!customs.some(item => item.id === id)) return apiError(res, 404, 'Kh?ng t?m th?y custom.');
     return apiError(res, 403, 'Custom được lưu cố định, không được xóa. Có thể khóa nhận.');
   }
@@ -985,7 +998,9 @@ async function handleAdminApi(req, res, url, cfg) {
   const customTeamsMatch = url.pathname.match(/^\/api\/admin\/customs\/([^/]+)\/teams$/);
   if (customTeamsMatch && req.method === 'GET') {
     const id = normalizeCustomId(decodeURIComponent(customTeamsMatch[1]));
+    const customs = await readData(CUSTOM_FILE, initialCustoms());
     if (!customs.some(item => item.id === id)) return apiError(res, 404, 'Không tìm thấy custom.');
+    const teams = await readData(TEAM_FILE, []);
     const data = await readBlacklist();
     const editableTeams = teams.filter(team => team.customId === id).map(team => ({
       ...team,
@@ -1010,11 +1025,12 @@ async function handleAdminApi(req, res, url, cfg) {
       const targetId = normalizeCustomId(body.customId || current.customId);
       const target = latestCustoms.find(item => item.id === targetId);
       if (!target) return apiError(res, 404, 'Custom đích không tồn tại.');
-      const existingIds = new Set(current.players.map(player => player.playerId));
-      const checked = validateTeamInput({ ...current, ...body, customId: targetId }, cfg, { existingIds });
-      assertAdminTeamEdit(await readBlacklist(), current, checked.value);
+      const checked = validateTeamInput({ ...current, ...body, customId: targetId }, cfg);
+      const updated = { ...current, ...checked.value };
+      if (body.playerNation != null) updated.playerNation = cleanText(body.playerNation, 40);
+      protectAdminTeamEdit(await readBlacklist(), current, updated);
       if (checked.errors.length) return apiError(res, 400, 'Thông tin team chưa hợp lệ.', checked.errors);
-      const conflicts = conflictsForTeam(checked.value, latestTeams, id);
+      const conflicts = conflictsForTeam(updated, latestTeams, id);
       if (conflicts.length) return apiError(res, 409, 'Dữ liệu trùng trong custom.', conflicts);
       let slot = current.teamSlot;
       if (targetId !== current.customId) {
@@ -1022,11 +1038,9 @@ async function handleAdminApi(req, res, url, cfg) {
         if (!slot) return apiError(res, 409, 'Custom đích đã đầy.');
       }
       latestTeams[index] = {
-        ...current,
-        ...checked.value,
+        ...updated,
         teamSlot: slot,
         status: 'approved',
-        playerNation: cleanText(body.playerNation ?? current.playerNation, 40),
         updatedAt: new Date().toISOString()
       };
       await writeJsonAtomic(TEAM_FILE, latestTeams);
@@ -1215,7 +1229,8 @@ async function handleRequest(req, res) {
     return serveStatic(req, res, url);
   } catch (error) {
     if (error.code === 'RENAME_LOCKED') {
-      return json(res, 423, { success: false, code: error.code, message: blacklist.LOCK_TITLE, errors: [blacklist.LOCK_MESSAGE, "BLACKLIST · " + error.reason] });
+      return json(res, 423, { success: false, code: error.code, message: blacklist.LOCK_TITLE,
+        errors: [blacklist.LOCK_MESSAGE, `BLACKLIST · ${error.uid} · ${error.reason}`] });
     }
     console.error(error);
     return apiError(res, error.status || 500, error.status ? error.message : 'Máy chủ gặp lỗi. Vui lòng thử lại.');

@@ -51,7 +51,11 @@ class SupabaseStorage {
         : 'Supabase từ chối thao tác lưu/đọc dữ liệu (HTTP ' + response.status + (sqlCode?', mã '+sqlCode:'') + ').';
       throw Object.assign(new Error(message), { status: conflict ? 409 : 503 });
     }
-    return text ? JSON.parse(text) : null;
+    try {
+      return text ? JSON.parse(text) : null;
+    } catch {
+      throw Object.assign(new Error('Không đọc được dữ liệu Supabase.'), { status: 503 });
+    }
   }
   validate(state) {
     if (!state || !Array.isArray(state.customs) || !Array.isArray(state.teams) || !Number.isSafeInteger(state.revision)) {

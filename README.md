@@ -47,7 +47,7 @@ Admin: đăng nhập tại `/api/admin/login`; các API còn lại dùng session
 
 Tại **/admin/blacklist**, thêm UID và chọn lý do ĐÁ PHÒNG, HACK, GIAN LẬN hoặc nhập lý do tùy chỉnh. Mỗi bản ghi lưu UID dạng chuỗi, lý do và thời gian thêm. Dùng **Sửa** để cập nhật lý do, **Xóa** để gỡ UID. Việc xác minh và thời hạn xác minh chỉ quản lý trạng thái và lịch sử. Mọi UID còn trong danh sách đều bị khóa chỉnh sửa Code Tên, kể cả với BTC.
 
-Mỗi dòng trong **Cập nhật Blacklist hàng loạt** có dạng `123456789 ĐÁ PHÒNG`. Thao tác này cập nhật lý do của UID đã có. Nhập TXT, CSV, XLS/XLSX với lý do chung sẽ bỏ qua UID đã có. Dùng cột UID hoặc cột đầu tiên, định dạng Văn bản trong Excel để giữ đủ chữ số. Tệp tối đa 2 MB, có thể nhập nhiều lần. UID chỉ khác số 0 ở đầu được coi là trùng.
+Mỗi dòng trong **Thêm Blacklist hàng loạt** có dạng `123456789 ĐÁ PHÒNG`. Cả hai cách nhập hàng loạt đều bỏ qua UID đã có và giữ nguyên lý do. Dùng **Sửa** trên từng tài khoản để thay đổi lý do. Với tệp TXT, CSV, XLS/XLSX, dùng cột UID hoặc cột đầu tiên, định dạng Văn bản trong Excel để giữ đủ chữ số. Tệp tối đa 2 MB, có thể nhập nhiều lần. UID chỉ khác số 0 ở đầu được coi là trùng.
 
 Mỗi lần xem trước hoặc tải file, server đọc Blacklist chung và gộp theo UID với danh sách đội của Custom đang chọn. UID thuộc Blacklist xuất một lần, dùng lý do riêng cho cả `PlayerNameOverwrite` và `PlayerNation`. UID đã có trong đội giữ màu đội, UID bổ sung dùng màu mặc định. Dữ liệu đội gốc được giữ lại để dùng sau khi gỡ UID. Nếu đọc Blacklist thất bại, server chặn xuất file.
 
@@ -62,7 +62,7 @@ Mỗi lần xem trước hoặc tải file, server đọc Blacklist chung và g�
 
 Mỗi lần BTC tải `PlayerNameOverwrite.json`, backend chờ các thao tác ghi đang chạy hoàn tất rồi đọc snapshot mới từ Supabase (hoặc file JSON khi chạy offline). File được tạo trong bộ nhớ và trả trực tiếp với `Cache-Control: no-store`; không có file mẫu hoặc mảng dữ liệu export viết cứng.
 
-Team gửi hoặc cập nhật code tên được tự động lưu với trạng thái `approved` và được đưa vào lần export kế tiếp. API sẽ chặn tải khi PlayerID không hợp lệ hoặc thuộc nhiều team. UID dài trong Blacklist được xuất đủ chữ số ở mọi Custom và hiển thị dạng chuỗi trong bản xem trước. Trang BTC hiển thị thời gian đồng bộ, số team/player, số xung đột và bản xem trước dữ liệu.
+Team gửi hoặc cập nhật code tên được tự động lưu với trạng thái `approved` và được đưa vào lần export kế tiếp. API chặn tải khi PlayerID không hợp lệ hoặc thuộc nhiều team mà chưa có trong Blacklist. Mọi Custom nhận UID dạng chuỗi từ 1 đến 64 chữ số. File JSON giữ `PlayerID` dạng số với đầy đủ chữ số. Bản xem trước hiển thị UID vượt giới hạn số nguyên an toàn của JavaScript dưới dạng chuỗi. Trang BTC hiển thị thời gian đồng bộ, số team/player, số xung đột và bản xem trước dữ liệu.
 
 Định dạng game chỉ có 15 `TeamID`, vì vậy `export-all` chỉ tạo file khi dữ liệu đã lưu thuộc đúng một custom. Nếu có nhiều custom, BTC phải chọn từng custom để tránh tạo `TeamID` trùng trong cùng file.
 

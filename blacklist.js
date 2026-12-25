@@ -9,7 +9,8 @@ function problem(status, message) {
 }
 
 function uidKey(value) {
-  const uid = String(value ?? '').trim();
+  if (typeof value !== 'string' && !Number.isSafeInteger(value)) return '';
+  const uid = String(value).trim();
   return /^\d{1,64}$/.test(uid) ? uid.replace(/^0+(?=\d)/, '') : '';
 }
 
@@ -55,7 +56,7 @@ function isBlacklist(value) {
 }
 
 function effectiveStatus(entry, now) {
-  if (entry.status !== 'verified') return entry.status;
+  if (entry.status !== 'verified') return entry.status || 'suspected';
   if (entry.expiresAt && Date.parse(entry.expiresAt) <= now) return 'expired';
   return 'locked';
 }
@@ -99,14 +100,13 @@ function listBlacklist(blacklist) {
 function lockCodeList(blacklist, entries, actor, now) {
   let lockCount = 0;
   for (const [key, { uid, reason }] of entries) {
-    const existing = blacklist.entries[key];
-    if (existing?.status === 'verified' && !existing.expiresAt && existing.reason === reason) continue;
+    if (blacklist.entries[key]) continue;
     const label = reason.normalize('NFC').toUpperCase();
     const category = label === 'ĐÁ PHÒNG' ? 'room-kick'
       : label === 'GIAN LẬN' ? 'fraud'
       : ['HACK', 'CHEAT', 'HACK/CHEAT'].includes(label) ? 'hack' : 'other';
-    const entry = existing || makeEntry(uid, entryFields({ category, reason }), now);
-    const locked = { ...entry, reason, category, status: 'verified', expiresAt: null, updatedAt: now };
+    const entry = makeEntry(uid, entryFields({ category, reason }), now);
+    const locked = applyLock(entry, null, now);
     blacklist.entries[key] = locked;
     logLock(blacklist, locked, 'locked', actor, now, 'quick-apply');
     lockCount += 1;

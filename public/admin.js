@@ -7,6 +7,7 @@ let selectedId = '';
 let bulkTeams = [];
 let appConfig = { maxPlayersPerTeam: 6 };
 let exportState = null;
+const blacklistReasons = new Map();
 const onBlacklistPage = /^\/admin\/blacklist\/?$/.test(location.pathname);
 
 function escapeHtml(value) {
@@ -98,12 +99,13 @@ function renderTeams() {
   $('#teamSearchSummary').textContent = '';
   $('#teamList').innerHTML = [...teams].sort((a, b) => a.teamSlot - b.teamSlot).map(team => {
     const hasBlacklistedPlayer = team.players?.some(player => player.blacklistLocked);
+    const lockedNation = team.players?.some(player => player.blacklistLocked && !player.playerNation);
     return `
     <article class="team-editor" data-team-id="${escapeHtml(team.id)}">
       <div class="team-editor-head"><div><span class="team-slot">#${team.teamSlot}</span><b>${escapeHtml(team.teamName)}</b><small>${formatDate(team.createdAt)}</small></div><span class="status ${team.status}">${statusLabel(team.status)}</span></div>
       <div class="editor-grid">
-        <div class="field"><label>TÊN TEAM</label><input data-team-field="teamName" maxlength="40" value="${escapeHtml(team.teamName)}"></div>
-        <div class="field"><label>PLAYER NATION MẶC ĐỊNH</label><input data-team-field="playerNation" maxlength="40" value="${escapeHtml(team.playerNation || team.teamName)}"></div>
+        <div class="field"><label>TÊN TEAM</label><input data-team-field="teamName" maxlength="40" value="${escapeHtml(team.teamName)}" ${lockedNation && !team.playerNation ? 'readonly' : ''}></div>
+        <div class="field"><label>PLAYER NATION MẶC ĐỊNH</label><input data-team-field="playerNation" maxlength="40" value="${escapeHtml(team.playerNation || team.teamName)}" ${lockedNation ? 'readonly' : ''}></div>
         <div class="field"><label>CHUYỂN SANG CUSTOM</label><select data-team-field="customId" ${hasBlacklistedPlayer ? 'disabled' : ''}>${customs.map(item => `<option value="${escapeHtml(item.id)}" ${item.id === team.customId ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></div>
         <div class="field"><label>MÀU TEAM</label><input data-team-field="color" type="color" value="${escapeHtml(team.color || '#FFFFFF')}"></div>
       </div>
@@ -123,7 +125,7 @@ function playerRow(player = {}, index = 0) {
     <input class="admin-player-name" aria-label="Tên ingame" maxlength="50" placeholder="Tên ingame" value="${escapeHtml(player.playerName || '')}" ${protectedUid ? 'readonly' : ''}>
     <input class="admin-player-nation" aria-label="Player Nation" maxlength="40" placeholder="PlayerNation (tùy chọn)" value="${escapeHtml(player.playerNation || '')}" ${protectedUid ? 'readonly' : ''}>
     <button class="icon-button remove-player" type="button" aria-label="Xóa người chơi" ${protectedUid ? 'disabled' : ''}>×</button>
-    ${protectedUid ? '<strong class="blacklist-reason">BLACKLIST · '+ escapeHtml(player.blacklistReason) + '</strong>' : ''}
+    <strong class="blacklist-reason" ${protectedUid ? '' : 'hidden'}>${protectedUid ? 'BLACKLIST · ' + escapeHtml(player.blacklistReason) : ''}</strong>
   </div>`;
 }
 
@@ -150,6 +152,7 @@ async function loadTeams() {
 
 function renderSync() {
   const panel = $('#syncPanel');
+  blacklistReasons.clear();
   if (!selectedId || !exportState) { panel.hidden = true; return; }
   panel.hidden = false;
   panel.classList.toggle('has-issues', !exportState.ready);
@@ -168,17 +171,43 @@ function renderSync() {
     : '';
   const players = exportState.players || [];
   const blocked = new Set(exportState.blacklistUids);
+  for (const player of players) {
+    const uid = String(player.PlayerID);
+    if (blocked.has(uid)) blacklistReasons.set(uid, player.PlayerNameOverwrite);
+  }
   $('#exportPreview').innerHTML = players.length ? `
     <div class="export-preview-head"><span>PLAYER ID</span><span>TÊN HIỂN THỊ</span><span>PLAYER NATION</span><span>COLOR</span></div>
     ${players.map(player => `<div class="export-preview-row"><code>${escapeHtml(player.PlayerID)}${blocked.has(String(player.PlayerID)) ? ' · BLACKLIST' : ''}</code><b>${escapeHtml(player.PlayerNameOverwrite)}</b><span>${escapeHtml(player.PlayerNation)}</span><span><i style="background:${escapeHtml(player.Color)}"></i>${escapeHtml(player.Color)}</span></div>`).join('')}`
     : '<div class="preview-empty">Chưa có player đã lưu trong custom này.</div>';
   $('#exportCustom').disabled = !exportState.ready;
+  updateBulkLocks();
+}
+
+function updatePlayerLock(id) {
+  if (id.readOnly) return;
+  const row = id.closest('.admin-player');
+  const uid = id.value.trim().replace(/^0+(?=\d)/, '');
+  const reason = blacklistReasons.get(uid);
+  const label = row.querySelector('.blacklist-reason');
+  label.hidden = !reason;
+  label.textContent = reason ? 'BLACKLIST · ' + reason : '';
+  row.querySelectorAll('.admin-player-name, .admin-player-nation').forEach(input => {
+    input.readOnly = Boolean(reason);
+  });
+}
+
+function updateBulkLocks() {
+  const preview = $('#bulkPreview');
+  preview.querySelectorAll('.admin-player-id').forEach(updatePlayerLock);
+  $('#importBulk').disabled = !bulkTeams.length || Boolean($('#bulkErrors').textContent) ||
+    Boolean(preview.querySelector('.blacklist-reason:not([hidden])'));
 }
 
 function collectTeam(article) {
+  const nation = article.querySelector('[data-team-field="playerNation"]');
   return {
     teamName: article.querySelector('[data-team-field="teamName"]').value.trim(),
-    playerNation: article.querySelector('[data-team-field="playerNation"]').value.trim(),
+    ...(nation.readOnly ? {} : { playerNation: nation.value.trim() }),
     customId: article.querySelector('[data-team-field="customId"]').value,
     color: article.querySelector('[data-team-field="color"]').value,
     players: [...article.querySelectorAll('.admin-player')].map(row => ({
@@ -212,7 +241,7 @@ $('#togglePassword').addEventListener('click', () => {
 
 $('#logoutButton').addEventListener('click', async () => {
   try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
-  customs = []; teams = []; selectedId = ''; showLogin();
+  customs = []; teams = []; selectedId = ''; blacklistReasons.clear(); showLogin();
 });
 
 $('#refreshButton').addEventListener('click', async () => {
@@ -251,6 +280,10 @@ $('#customAdminList').addEventListener('click', async event => {
       await loadCustoms(); showNotice(result.message); return;
     }
   } catch (error) { showNotice(error.message, 'bad'); }
+});
+
+$('#teamList').addEventListener('input', event => {
+  if (event.target.matches('.admin-player-id')) updatePlayerLock(event.target);
 });
 
 $('#teamList').addEventListener('click', async event => {
@@ -304,7 +337,10 @@ function parseBulkLines() {
       const playerName = line.slice(match.index + match[0].length, end).replace(/^[\s\-–—|.,:]+|[\s\-–—|.,:]+$/g, '').trim();
       return { playerId: match[0], playerName };
     });
-    players.forEach((player, playerIndex) => { if (!player.playerName) errors.push(`Dòng ${index + 1}, ID ${player.playerId}: thiếu tên ingame.`); if (!Number.isSafeInteger(Number(player.playerId))) errors.push(`Dòng ${index + 1}: ID vượt giới hạn an toàn.`); });
+    players.forEach(player => {
+      if (!player.playerName) errors.push(`Dòng ${index + 1}, ID ${player.playerId}: thiếu tên ingame.`);
+      if (player.playerId.length > 64) errors.push(`Dòng ${index + 1}: ID vượt quá 64 chữ số.`);
+    });
     if (players.length > appConfig.maxPlayersPerTeam) errors.push(`Dòng ${index + 1}: vượt quá ${appConfig.maxPlayersPerTeam} người chơi.`);
     return { teamName, players };
   }).filter(Boolean);
@@ -313,8 +349,22 @@ function parseBulkLines() {
 
 function renderBulkPreview() {
   $('#bulkPreview').innerHTML = bulkTeams.map((team, teamIndex) => `
-    <div class="bulk-team" data-bulk-index="${teamIndex}"><div class="field"><label>TÊN TEAM</label><input class="bulk-team-name" maxlength="40" value="${escapeHtml(team.teamName)}"></div><div class="bulk-players">${team.players.map((player, index) => `<div class="admin-player"><span>${index + 1}</span><input class="admin-player-id" value="${escapeHtml(player.playerId)}"><input class="admin-player-name" value="${escapeHtml(player.playerName)}"></div>`).join('')}</div></div>`).join('');
+    <div class="bulk-team" data-bulk-index="${teamIndex}">
+      <div class="field"><label>TÊN TEAM</label><input class="bulk-team-name" maxlength="40" value="${escapeHtml(team.teamName)}"></div>
+      <div class="bulk-players">${team.players.map((player, index) => `
+        <div class="admin-player">
+          <span>${index + 1}</span>
+          <input class="admin-player-id" value="${escapeHtml(player.playerId)}">
+          <input class="admin-player-name" value="${escapeHtml(player.playerName)}">
+          <strong class="blacklist-reason" hidden></strong>
+        </div>`).join('')}
+      </div>
+    </div>`).join('');
 }
+
+$('#bulkPreview').addEventListener('input', event => {
+  if (event.target.matches('.admin-player-id')) updateBulkLocks();
+});
 
 $('#parseBulk').addEventListener('click', () => {
   if (!selectedId) return showNotice('Hãy chọn custom trước khi đọc danh sách.', 'bad');
@@ -322,7 +372,7 @@ $('#parseBulk').addEventListener('click', () => {
   bulkTeams = result.parsed;
   $('#bulkErrors').innerHTML = result.errors.map(error => `<div>${escapeHtml(error)}</div>`).join('');
   renderBulkPreview();
-  $('#importBulk').disabled = Boolean(result.errors.length || !bulkTeams.length);
+  updateBulkLocks();
   showNotice(result.errors.length ? `Có ${result.errors.length} lỗi. Hãy sửa dữ liệu nguồn rồi đọc lại.` : `Đã đọc ${bulkTeams.length} team. Kiểm tra bản xem trước trước khi nạp.`, result.errors.length ? 'bad' : 'ok');
 });
 

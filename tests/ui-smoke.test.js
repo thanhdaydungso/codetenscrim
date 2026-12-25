@@ -80,17 +80,24 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await evaluate('document.querySelector("#checkRenameLock").click()');
     await until(()=>evaluate('!document.querySelector("#loadEdit").disabled && !document.querySelector("#renameLockNotice").hidden && document.querySelector("#updateButton").disabled && document.querySelector(".player-name").readOnly'),'listed UID remains protected after verification unlock');
     await go('/admin/blacklist','!document.querySelector("#blacklistDashboard").hidden');
-    await evaluate('document.querySelector("#blacklistQuickInput").value="123456789 ĐÁ PHÒNG";document.querySelector("#blacklistQuickForm").requestSubmit();');
+    await evaluate('document.querySelector("#blacklistQuickInput").value="123456789 ĐÁ PHÒNG\\n90071992547409931 HACK";document.querySelector("#blacklistQuickForm").requestSubmit();');
     await until(()=>evaluate('document.querySelector("#blacklistNotice").textContent.includes("Đã khóa 1 UID")'),'quick apply confirmation');
+    assert(await evaluate('document.querySelector(\'[data-blacklist-uid="123456789"]\').textContent.includes("Kiểm tra giao diện")'));
     await go('/custom/YN','document.querySelectorAll(".member-row").length===1');
     await evaluate('document.querySelector("#editPlayerId").value="123456789";document.querySelector("#loadEdit").click();');
-    await until(()=>evaluate('document.querySelector(".player-name").value==="ĐÁ PHÒNG" && document.querySelector("#updateButton").disabled && !document.querySelector("#renameLockNotice").hidden'),'quick apply updates and locks saved name');
+    await until(()=>evaluate('document.querySelector(".player-name").value==="Kiểm tra giao diện" && document.querySelector("#updateButton").disabled && !document.querySelector("#renameLockNotice").hidden'),'quick apply preserves existing reason');
     assert.equal(await evaluate('fetch("/api/admin/blacklist/777777777/lock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresAt:null})}).then(response=>response.status)'),200);
     await evaluate('document.querySelector("#editPlayerId").value="777777777";document.querySelector("#loadEdit").click();');
     await until(()=>evaluate('document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").value==="Thử nhập TXT" && document.querySelector("#updateButton").disabled'),'UID with a default Blacklist code in YN');
     await evaluate('document.querySelector("#checkRenameLock").click()');
     await until(()=>evaluate('!document.querySelector("#loadEdit").disabled && document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").readOnly'),'UID-only lookup stays read-only');
-    await go('/admin/blacklist','document.querySelector(\'[data-blacklist-uid="123456789"]\')?.textContent.includes("ĐÁ PHÒNG")');
+    await go('/custom/HV','document.querySelectorAll(".member-row").length===1');
+    await evaluate('document.querySelector("#editPlayerId").value="90071992547409931";document.querySelector("#loadEdit").click();');
+    await until(()=>evaluate('document.querySelector(".player-name").value==="HACK" && document.querySelector(".player-name").readOnly'),'long UID lookup outside YN');
+    assert.equal(await evaluate('fetch("/api/admin/blacklist/90071992547409931",{method:"DELETE"}).then(r=>r.status)'),200);
+    await evaluate('document.querySelector("#checkRenameLock").click()');
+    await until(()=>evaluate('document.querySelector("#renameLockNotice").hidden && document.querySelector(".player-id").value==="90071992547409931" && document.querySelector(".player-name").value==="" && !document.querySelector(".player-name").readOnly && !document.querySelector("#submitButton").disabled'),'released UID can register');
+    await go('/admin/blacklist','document.querySelector(\'[data-blacklist-uid="123456789"]\')?.textContent.includes("Kiểm tra giao diện")');
     await evaluate(`document.querySelector('[data-blacklist-uid="123456789"] [data-blacklist-action="edit"]').click()`);
     await evaluate('document.querySelector("#blacklistReason").value="Lý do đã cập nhật";document.querySelector("#blacklistEntryForm").requestSubmit()');
     await until(()=>evaluate(`(() => {
@@ -106,6 +113,14 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
         && row.textContent.includes('BLACKLIST · Lý do đã cập nhật')
         && row.querySelector('.remove-player').disabled && team.querySelector('[data-action="delete-team"]').disabled;
     })`),'Admin edit controls keep the Blacklist UID fixed');
+    await evaluate('document.querySelector("#bulkInput").value="Team 00123456789 TEST";document.querySelector("#parseBulk").click()');
+    assert(await evaluate(`(() => {
+      const row = document.querySelector('#bulkPreview .admin-player');
+      return row.textContent.includes('BLACKLIST · Lý do đã cập nhật') && row.querySelector('.admin-player-name').readOnly
+        && document.querySelector('#importBulk').disabled && document.querySelector('[data-team-field="playerNation"]').readOnly;
+    })()`));
+    await evaluate('const id = document.querySelector("#bulkPreview .admin-player-id");id.value="987654321";id.dispatchEvent(new Event("input",{bubbles:true}))');
+    assert(await evaluate('!document.querySelector("#importBulk").disabled && !document.querySelector("#bulkPreview .admin-player-name").readOnly'));
     if(blacklistOnly){
       assert.deepEqual(errors,[],'Browser runtime errors');
       console.log('PASS UI Blacklist: shared import, quick apply, reason changes and protected admin rows.');
