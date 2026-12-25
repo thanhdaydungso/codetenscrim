@@ -145,8 +145,8 @@ function renderSync() {
   $('#syncTime').textContent = exportState.latestUpdatedAt ? `Cập nhật gần nhất: ${formatDate(exportState.latestUpdatedAt)}` : 'Chưa có dữ liệu đã lưu';
   $('#syncStats').innerHTML = `
     <div><b>${exportState.totalTeams}</b><span>Team đã lưu</span></div>
-    <div><b>${exportState.totalPlayers}</b><span>Player hợp lệ</span></div>
-    <div><b>${exportState.rawPlayerCount}</b><span>Player hiện tại</span></div>
+    <div><b>${exportState.totalPlayers}</b><span>UID xuất file</span></div>
+    <div><b>${exportState.rawPlayerCount}</b><span>Player trong đội</span></div>
     <div><b>${exportState.conflictCount}</b><span>ID xung đột</span></div>`;
   const issues = [
     ...(exportState.conflicts || []).map(conflict => `ID ${conflict.playerId}: ${conflict.teams.map(team => `${team.teamName} (${team.customId})`).join(' ↔ ')}`),
@@ -156,9 +156,10 @@ function renderSync() {
     ? `<b>CHƯA THỂ XUẤT FILE</b>${issues.map(issue => `<div>${escapeHtml(issue)}</div>`).join('')}`
     : '';
   const players = exportState.players || [];
+  const blocked = new Set(exportState.blacklistUids);
   $('#exportPreview').innerHTML = players.length ? `
     <div class="export-preview-head"><span>PLAYER ID</span><span>TÊN HIỂN THỊ</span><span>PLAYER NATION</span><span>COLOR</span></div>
-    ${players.map(player => `<div class="export-preview-row"><code>${escapeHtml(player.PlayerID)}</code><b>${escapeHtml(player.PlayerNameOverwrite)}</b><span>${escapeHtml(player.PlayerNation)}</span><span><i style="background:${escapeHtml(player.Color)}"></i>${escapeHtml(player.Color)}</span></div>`).join('')}`
+    ${players.map(player => `<div class="export-preview-row"><code>${escapeHtml(player.PlayerID)}${blocked.has(String(player.PlayerID)) ? ' · BLACKLIST' : ''}</code><b>${escapeHtml(player.PlayerNameOverwrite)}</b><span>${escapeHtml(player.PlayerNation)}</span><span><i style="background:${escapeHtml(player.Color)}"></i>${escapeHtml(player.Color)}</span></div>`).join('')}`
     : '<div class="preview-empty">Chưa có player đã lưu trong custom này.</div>';
   $('#exportCustom').disabled = !exportState.ready;
 }

@@ -115,6 +115,20 @@ async function run() {
 
     const codeEntry = { ...offense, uid: '10007', codeName: 'yn.team', category: 'room-kick' };
     await expect(201, ADMIN, 'POST', codeEntry, true);
+    const preview = await expect(200, '/api/admin/export-preview/YN', 'GET', undefined, true);
+    const downloaded = await call('/api/admin/export/YN', 'GET', undefined, true);
+    assert.equal(downloaded.status, 200);
+    assert.deepEqual(downloaded.result.PlayerNameList, preview.players);
+    assert.equal(preview.totalPlayers, 3);
+    assert.deepEqual(preview.blacklistUids.sort(), ['10001', '10007']);
+    for (const uid of [10001, 10007]) {
+      const row = preview.players.find(player => player.PlayerID === uid);
+      assert.equal(row.PlayerNameOverwrite, offense.reason);
+      assert.equal(row.PlayerNation, offense.reason);
+    }
+    assert.equal(preview.players.find(player => player.PlayerID === 10002).PlayerNameOverwrite, 'YN.TEAM');
+    const other = await call('/api/admin/export/MP', 'GET', undefined, true);
+    assert.deepEqual(other.result.PlayerNameList.map(player => player.PlayerID), [10001, 10007]);
     await expect(200, ADMIN + '/10007/lock', 'POST', { expiresAt: null }, true);
     await expect(200, ADMIN + '/10001/unlock', 'POST', undefined, true);
     await denied(url, 'PUT', replacement);

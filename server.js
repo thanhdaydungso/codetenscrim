@@ -383,7 +383,11 @@ function safeEqual(a, b) {
   return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
-function prepareExport(custom, teams, cfg) {
+function exportPlayerId(uid) {
+  return Number.isSafeInteger(Number(uid)) ? Number(uid) : uid;
+}
+
+function prepareExport(custom, teams, cfg, data) {
   const approved = teams
     .filter(team => team.customId === custom.id && team.status === 'approved')
     .sort((left, right) => Number(left.teamSlot) - Number(right.teamSlot));
@@ -396,17 +400,14 @@ function prepareExport(custom, teams, cfg) {
     const latestInTeam = new Map();
     (team.players || []).forEach((player, index) => {
       rawPlayerCount += 1;
-      const playerId = String(player?.playerId ?? '').trim();
+      const storedId = String(player?.playerId ?? '').trim();
+      const playerId = blacklist.uidKey(player?.playerId);
+      if (!playerId) {
+        validationErrors.push({ playerId: storedId, team: team.teamName, customId: custom.id, reason: 'PlayerID phải gồm 1 đến 64 chữ số và giữ nguyên giá trị.' });
+        return;
+      }
       const playerName = cleanText(player?.playerName, 50);
-      if (!/^\d+$/.test(playerId)) {
-        validationErrors.push({ playerId, team: team.teamName, customId: custom.id, reason: 'PlayerID chỉ được chứa chữ số.' });
-        return;
-      }
-      if (!Number.isSafeInteger(Number(playerId))) {
-        validationErrors.push({ playerId, team: team.teamName, customId: custom.id, reason: 'PlayerID vượt giới hạn số an toàn của JSON/JavaScript.' });
-        return;
-      }
-      if (!playerName) {
+      if (!playerName && !data.entries[playerId]) {
         validationErrors.push({ playerId, team: team.teamName, customId: custom.id, reason: 'Tên ingame đang để trống.' });
         return;
       }
@@ -419,12 +420,14 @@ function prepareExport(custom, teams, cfg) {
     });
 
     for (const candidate of latestInTeam.values()) {
-      if (!ownersById.has(candidate.playerId)) ownersById.set(candidate.playerId, new Map());
-      ownersById.get(candidate.playerId).set(team.id, {
-        teamId: team.id,
-        teamName: team.teamName,
-        customId: custom.id
-      });
+      if (!data.entries[candidate.playerId]) {
+        if (!ownersById.has(candidate.playerId)) ownersById.set(candidate.playerId, new Map());
+        ownersById.get(candidate.playerId).set(team.id, {
+          teamId: team.id,
+          teamName: team.teamName,
+          customId: custom.id
+        });
+      }
       const previous = recordsById.get(candidate.playerId);
       if (!previous || candidate.updatedAt >= previous.updatedAt) recordsById.set(candidate.playerId, candidate);
     }
@@ -434,15 +437,33 @@ function prepareExport(custom, teams, cfg) {
     .filter(([, owners]) => owners.size > 1)
     .map(([playerId, owners]) => ({ playerId, teams: [...owners.values()] }));
 
-  const PlayerNameList = [...recordsById.values()].map(({ player, playerId, playerName, team }) => ({
-    PlayerID: Number(playerId),
-    PlayerNameOverwrite: playerName,
-    PlayerNation: cleanText(player.playerNation || team.playerNation || team.teamName, 40),
-    Color: normalizeColor(team.color, cfg.defaultColor || '#FFFFFF')
-  }));
-  const latestTime = [custom.updatedAt, ...approved.map(team => team.updatedAt || team.createdAt)]
-    .map(value => Date.parse(value || 0) || 0)
-    .reduce((latest, value) => Math.max(latest, value), 0);
+  const exportRows = new Map();
+  for (const [uid, { player, playerName, team }] of recordsById) {
+    exportRows.set(uid, {
+      PlayerID: exportPlayerId(uid),
+      PlayerNameOverwrite: playerName,
+      PlayerNation: cleanText(player.playerNation || team.playerNation || team.teamName, 40),
+      Color: normalizeColor(team.color, cfg.defaultColor || '#FFFFFF')
+    });
+  }
+  // Map.set replaces an existing UID in place and appends Blacklist-only UIDs.
+  const entries = Object.entries(data.entries);
+  for (const [uid, entry] of entries) {
+    exportRows.set(uid, {
+      PlayerID: exportPlayerId(uid),
+      PlayerNameOverwrite: entry.reason,
+      PlayerNation: entry.reason,
+      Color: exportRows.get(uid)?.Color || normalizeColor(cfg.defaultColor, '#FFFFFF')
+    });
+  }
+  const PlayerNameList = [...exportRows.values()];
+  let latestTime = Date.parse(custom.updatedAt) || 0;
+  for (const team of approved) {
+    latestTime = Math.max(latestTime, Date.parse(team.updatedAt || team.createdAt) || 0);
+  }
+  for (const [, entry] of entries) {
+    latestTime = Math.max(latestTime, Date.parse(entry.updatedAt || entry.addedAt) || 0);
+  }
 
   return {
     output: {
@@ -464,17 +485,34 @@ function prepareExport(custom, teams, cfg) {
   };
 }
 
-function buildExport(custom, teams, cfg) {
-  return prepareExport(custom, teams, cfg).output;
+function buildExport(custom, teams, cfg, data = { entries: {}, history: [] }) {
+  if (!blacklist.isBlacklist(data)) throw blacklist.problem(503, 'Không đọc được dữ liệu Blacklist.');
+  return prepareExport(custom, teams, cfg, data).output;
+}
+
+function readExportSnapshot() {
+  return withWriteLock(async () => {
+    if (storage) {
+      const { blacklist: data, customs: latestCustoms, teams: latestTeams } = await storage.snapshot();
+      return { data, latestCustoms, latestTeams };
+    }
+    const data = await readBlacklist();
+    try {
+      const latestCustoms = readSeed(CUSTOM_FILE);
+      const latestTeams = readSeed(TEAM_FILE);
+      if (Array.isArray(latestCustoms) && Array.isArray(latestTeams)) {
+        return { data, latestCustoms, latestTeams };
+      }
+    } catch {}
+    throw blacklist.problem(503, 'Không đọc được dữ liệu Custom để xuất file.');
+  });
 }
 
 function sendExportError(res, prepared) {
   if (prepared.validationErrors.length) {
-    const unsafe = prepared.validationErrors.find(error => error.reason.includes('giới hạn số an toàn'));
     return json(res, 422, {
       success: false,
-      message: unsafe ? 'PlayerID vượt giới hạn số an toàn của JSON/JavaScript.' : 'Không thể xuất file vì dữ liệu player chưa hợp lệ.',
-      ...(unsafe ? { playerId: unsafe.playerId } : {}),
+      message: 'Không thể xuất file vì dữ liệu player chưa hợp lệ.',
       errors: prepared.validationErrors
     });
   }
@@ -489,7 +527,10 @@ function sendExportError(res, prepared) {
 }
 
 function downloadJson(res, data) {
-  return send(res, 200, JSON.stringify(data, null, 2), {
+  const output = JSON.stringify(data, (key, value) => (
+    key === 'PlayerID' && typeof value === 'string' ? JSON.rawJSON(value) : value
+  ), 2);
+  return send(res, 200, output, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Disposition': "attachment; filename=\"PlayerNameOverwrite.json\"; filename*=UTF-8''PlayerNameOverwrite.json",
     'Cache-Control': 'no-store, no-cache, must-revalidate'
@@ -942,14 +983,11 @@ async function handleAdminApi(req, res, url, cfg) {
 
   const exportMatch = url.pathname.match(/^\/api\/admin\/export\/([^/]+)$/);
   if (req.method === 'GET' && exportMatch) {
-    await writeQueue.catch(() => {});
-    if (storage) storage.refresh();
+    const { data, latestCustoms, latestTeams } = await readExportSnapshot();
     const id = normalizeCustomId(decodeURIComponent(exportMatch[1]));
-    const latestCustoms = await readData(CUSTOM_FILE, initialCustoms());
-    const latestTeams = await readData(TEAM_FILE, []);
     const custom = latestCustoms.find(item => item.id === id);
     if (!custom) return apiError(res, 404, 'Không tìm thấy custom.');
-    const prepared = prepareExport(custom, latestTeams, cfg);
+    const prepared = prepareExport(custom, latestTeams, cfg, data);
     const failed = sendExportError(res, prepared);
     if (failed !== false) return failed;
     return downloadJson(res, prepared.output);
@@ -957,14 +995,11 @@ async function handleAdminApi(req, res, url, cfg) {
 
   const previewMatch = url.pathname.match(/^\/api\/admin\/export-preview\/([^/]+)$/);
   if (req.method === 'GET' && previewMatch) {
-    await writeQueue.catch(() => {});
-    if (storage) storage.refresh();
+    const { data, latestCustoms, latestTeams } = await readExportSnapshot();
     const id = normalizeCustomId(decodeURIComponent(previewMatch[1]));
-    const latestCustoms = await readData(CUSTOM_FILE, initialCustoms());
-    const latestTeams = await readData(TEAM_FILE, []);
     const custom = latestCustoms.find(item => item.id === id);
     if (!custom) return apiError(res, 404, 'Không tìm thấy custom.');
-    const prepared = prepareExport(custom, latestTeams, cfg);
+    const prepared = prepareExport(custom, latestTeams, cfg, data);
     return apiSuccess(res, 200, 'Dữ liệu export đã được đồng bộ từ storage.', {
       synchronized: true,
       ready: prepared.ready,
@@ -975,29 +1010,29 @@ async function handleAdminApi(req, res, url, cfg) {
       conflictCount: prepared.conflictCount,
       conflicts: prepared.conflicts,
       errors: prepared.validationErrors,
+      blacklistUids: Object.keys(data.entries),
       players: prepared.output.PlayerNameList
     });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/admin/export-all') {
-    await writeQueue.catch(() => {});
-    if (storage) storage.refresh();
-    const latestCustoms = await readData(CUSTOM_FILE, initialCustoms());
-    const latestTeams = await readData(TEAM_FILE, []);
+    const { data, latestCustoms, latestTeams } = await readExportSnapshot();
     const approved = latestTeams.filter(team => team.status === 'approved');
     const activeCustomIds = [...new Set(approved.map(team => team.customId))];
     const preparedByCustom = new Map();
     for (const customId of activeCustomIds) {
       const custom = latestCustoms.find(item => item.id === customId);
       if (!custom) return apiError(res, 404, `Custom ${customId} của team đã lưu không còn tồn tại.`);
-      const prepared = prepareExport(custom, latestTeams, cfg);
+      const prepared = prepareExport(custom, latestTeams, cfg, data);
       preparedByCustom.set(customId, prepared);
       const failed = sendExportError(res, prepared);
       if (failed !== false) return failed;
     }
     const ownersById = new Map();
     approved.forEach(team => (team.players || []).forEach(player => {
-      const playerId = String(player?.playerId ?? '').trim();
+      const storedId = String(player?.playerId ?? '').trim();
+      const playerId = blacklist.uidKey(storedId) || storedId;
+      if (data.entries[playerId]) return;
       if (!ownersById.has(playerId)) ownersById.set(playerId, new Map());
       ownersById.get(playerId).set(team.id, { teamId: team.id, teamName: team.teamName, customId: team.customId });
     }));
