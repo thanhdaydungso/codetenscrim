@@ -120,9 +120,10 @@ function playerRow(player = {}, index = 0) {
   return `<div class="admin-player">
     <span>${index + 1}</span>
     <input class="admin-player-id" aria-label="ID game" inputmode="numeric" placeholder="ID game" value="${escapeHtml(player.playerId || '')}" ${protectedUid ? 'readonly title="UID cố định vì đang nằm trong Blacklist"' : ''}>
-    <input class="admin-player-name" aria-label="Tên ingame" maxlength="50" placeholder="Tên ingame" value="${escapeHtml(player.playerName || '')}">
+    <input class="admin-player-name" aria-label="Tên ingame" maxlength="50" placeholder="Tên ingame" value="${escapeHtml(player.playerName || '')}" ${protectedUid ? 'readonly' : ''}>
     <input class="admin-player-nation" aria-label="Player Nation" maxlength="40" placeholder="PlayerNation (tùy chọn)" value="${escapeHtml(player.playerNation || '')}" ${protectedUid ? 'readonly' : ''}>
     <button class="icon-button remove-player" type="button" aria-label="Xóa người chơi" ${protectedUid ? 'disabled' : ''}>×</button>
+    ${protectedUid ? '<strong class="blacklist-reason">BLACKLIST · '+ escapeHtml(player.blacklistReason) + '</strong>' : ''}
   </div>`;
 }
 
@@ -155,8 +156,8 @@ function renderSync() {
   $('#syncTime').textContent = exportState.latestUpdatedAt ? `Cập nhật gần nhất: ${formatDate(exportState.latestUpdatedAt)}` : 'Chưa có dữ liệu đã lưu';
   $('#syncStats').innerHTML = `
     <div><b>${exportState.totalTeams}</b><span>Team đã lưu</span></div>
-    <div><b>${exportState.totalPlayers}</b><span>Player hợp lệ</span></div>
-    <div><b>${exportState.rawPlayerCount}</b><span>Player hiện tại</span></div>
+    <div><b>${exportState.totalPlayers}</b><span>UID xuất file</span></div>
+    <div><b>${exportState.rawPlayerCount}</b><span>Player trong đội</span></div>
     <div><b>${exportState.conflictCount}</b><span>ID xung đột</span></div>`;
   const issues = [
     ...(exportState.conflicts || []).map(conflict => `ID ${conflict.playerId}: ${conflict.teams.map(team => `${team.teamName} (${team.customId})`).join(' ↔ ')}`),
@@ -166,9 +167,10 @@ function renderSync() {
     ? `<b>CHƯA THỂ XUẤT FILE</b>${issues.map(issue => `<div>${escapeHtml(issue)}</div>`).join('')}`
     : '';
   const players = exportState.players || [];
+  const blocked = new Set(exportState.blacklistUids);
   $('#exportPreview').innerHTML = players.length ? `
     <div class="export-preview-head"><span>PLAYER ID</span><span>TÊN HIỂN THỊ</span><span>PLAYER NATION</span><span>COLOR</span></div>
-    ${players.map(player => `<div class="export-preview-row"><code>${escapeHtml(player.PlayerID)}</code><b>${escapeHtml(player.PlayerNameOverwrite)}</b><span>${escapeHtml(player.PlayerNation)}</span><span><i style="background:${escapeHtml(player.Color)}"></i>${escapeHtml(player.Color)}</span></div>`).join('')}`
+    ${players.map(player => `<div class="export-preview-row"><code>${escapeHtml(player.PlayerID)}${blocked.has(String(player.PlayerID)) ? ' · BLACKLIST' : ''}</code><b>${escapeHtml(player.PlayerNameOverwrite)}</b><span>${escapeHtml(player.PlayerNation)}</span><span><i style="background:${escapeHtml(player.Color)}"></i>${escapeHtml(player.Color)}</span></div>`).join('')}`
     : '<div class="preview-empty">Chưa có player đã lưu trong custom này.</div>';
   $('#exportCustom').disabled = !exportState.ready;
 }

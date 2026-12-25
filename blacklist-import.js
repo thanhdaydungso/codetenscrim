@@ -3,7 +3,6 @@
 const { problem, requireUid, uidKey } = require('./blacklist');
 
 const MAX_FILE_BYTES = 2_000_000;
-const MAX_UIDS = 5000;
 const isUidHeader = value => /^(uid(?: free fire| game)?|id game|playerid|player id|free fire uid)$/i.test(String(value ?? '').trim());
 
 function readText(bytes) {
@@ -19,16 +18,13 @@ function textUids(text) {
 
 function sheetUids(data, options) {
   const XLSX = require('xlsx');
-  const book = XLSX.read(data, { ...options, raw: true, cellHTML: false, sheetRows: MAX_UIDS + 2, dense: true });
+  const book = XLSX.read(data, { ...options, raw: true, cellHTML: false, dense: true });
   const uids = [];
   for (const name of book.SheetNames) {
     const sheet = book.Sheets[name];
     const rows = sheet?.['!data'] || [];
     const first = rows.findIndex(row => row?.some(cell => cell?.v !== undefined && String(cell.v).trim()));
     if (first < 0) continue;
-    if (sheet['!fullref'] && XLSX.utils.decode_range(sheet['!fullref']).e.r >= MAX_UIDS + 1) {
-      throw problem(400, `Mỗi trang tính hỗ trợ tối đa ${MAX_UIDS} UID.`);
-    }
     const header = rows[first].findIndex(cell => isUidHeader(cell?.v));
     for (let row = first + Number(header >= 0); row < rows.length; row += 1) {
       const cell = rows[row]?.[header < 0 ? 0 : header];
@@ -63,7 +59,7 @@ function importUids(body) {
       throw problem(400, 'Không đọc được tệp. Kiểm tra lại định dạng và cột UID.');
     }
   }
-  if (!values.length || values.length > MAX_UIDS) throw problem(400, `Hãy nhập từ 1 đến ${MAX_UIDS} UID mỗi lần.`);
+  if (!values.length) throw problem(400, 'Hãy nhập danh sách UID.');
   return values.map((value, index) => {
     try { return requireUid(value); }
     catch { throw problem(400, `UID ở vị trí ${index + 1} không hợp lệ. Kiểm tra lại danh sách và cột UID.`); }
@@ -72,27 +68,24 @@ function importUids(body) {
 
 function parseCodeList(text) {
   if (typeof text !== 'string' || text.length > 575_000) {
-    throw problem(400, 'Danh sách UID và code tên quá dài hoặc không hợp lệ.');
+    throw problem(400, 'Danh sách UID và lý do quá dài hoặc không hợp lệ.');
   }
   const rows = text.split(/\r\n?|\n/);
   const entries = new Map();
-  let count = 0;
   for (let index = 0; index < rows.length; index += 1) {
     const line = rows[index].trim();
     if (!line) continue;
-    const [, uid, codeName] = line.match(/^(\d{1,64})[ \t]+(.+)$/u) || [];
-    if (!uid || codeName.length > 50 || /[\u0000-\u001F\u007F<>]/u.test(codeName)) {
-      throw problem(400, `Dòng ${index + 1}: nhập UID, dấu cách và code tên (tối đa 50 ký tự).`);
+    const [, uid, reason] = line.match(/^(\d{1,64})[ \t]+(.+)$/u) || [];
+    if (!uid || reason.length > 300 || /[\u0000-\u001F\u007F<>]/u.test(reason)) {
+      throw problem(400, `Dòng ${index + 1}: nhập UID, dấu cách và lý do (tối đa 300 ký tự).`);
     }
     const key = uidKey(uid);
-    if (entries.has(key) && entries.get(key).codeName !== codeName) {
-      throw problem(400, `Dòng ${index + 1}: UID ${uid} có hai code tên khác nhau.`);
+    if (entries.has(key) && entries.get(key).reason !== reason) {
+      throw problem(400, `Dòng ${index + 1}: UID ${uid} có hai lý do khác nhau.`);
     }
-    count += 1;
-    if (count > MAX_UIDS) throw problem(400, `Mỗi lần nhập tối đa ${MAX_UIDS} dòng UID.`);
-    if (!entries.has(key)) entries.set(key, { uid, codeName });
+    if (!entries.has(key)) entries.set(key, { uid, reason });
   }
-  if (!entries.size) throw problem(400, 'Hãy dán danh sách UID và code tên.');
+  if (!entries.size) throw problem(400, 'Hãy dán danh sách UID và lý do.');
   return entries;
 }
 

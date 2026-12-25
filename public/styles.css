@@ -300,6 +300,9 @@ code { display: inline-block; max-width: 100%; padding: 3px 8px; color: #ffe08a;
 
 .admin-players { display: grid; gap: 8px; margin: 14px 0 10px; }
 .admin-player { display: grid; grid-template-columns: 30px minmax(110px,.7fr) minmax(140px,1fr) minmax(130px,.8fr) 42px; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); background: rgba(255,255,255,.02); }
+#blacklistReasons { white-space: pre-line; overflow-wrap: anywhere; }
+.admin-player .blacklist-reason { grid-column: 1 / -1; overflow-wrap: anywhere; color: var(--danger); }
+.export-preview-row > * { overflow-wrap: anywhere; }
 .admin-player > span { text-align: center; color: var(--muted); font-size: 11px; }
 .admin-player input { padding: 9px 11px; font-size: 13px; min-height: 42px; }
 .admin-player .icon-button { min-height: 38px; height: 38px; }

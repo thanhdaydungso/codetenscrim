@@ -1,17 +1,16 @@
 'use strict';
 
 const blacklistApi = '/api/admin/blacklist';
-const blacklistCategory = { hack: 'Hack/Cheat', 'room-kick': 'Đá phòng', other: 'Vi phạm khác' };
+const blacklistCategory = { hack: 'Hack/Cheat', 'room-kick': 'Đá phòng', fraud: 'GIAN LẬN', other: 'Tùy chỉnh' };
 const blacklistStatus = {
   suspected: ['Nghi vấn', 'pending'],
-  locked: ['Đã xác minh · Đang khóa', 'locked'],
+  locked: ['Đã xác minh', 'locked'],
   expired: ['Đã xác minh · Hết hạn', 'full'],
-  unlocked: ['Đã gỡ khóa xác minh', 'open']
+  unlocked: ['Đã gỡ xác minh', 'open']
 };
 let blacklistEntries = [];
 let blacklistHistory = [];
 let editingBlacklistUid = '';
-let editingBlacklistCode = '';
 let lockingBlacklistUid = '';
 let entryLimit = 25;
 let historyLimit = 25;
@@ -28,8 +27,8 @@ function blacklistRecordUrl(uid, action = '') {
 function renderBlacklistEntries() {
   const query = $('#blacklistSearch').value.trim().normalize('NFC').toLowerCase();
   const found = blacklistEntries.filter(entry => [
-    entry.uid, entry.codeName, entry.characterName, entry.reason, blacklistCategory[entry.category]
-  ].some(value => value.normalize('NFC').toLowerCase().includes(query)));
+    entry.uid, entry.characterName, entry.reason, blacklistCategory[entry.category]
+  ].some(value => String(value ?? '').normalize('NFC').toLowerCase().includes(query)));
   $('#blacklistEntries').innerHTML = found.slice(0, entryLimit).map(entry => {
     const [status, style] = blacklistStatus[entry.effectiveStatus];
     const uid = escapeHtml(entry.uid);
@@ -40,17 +39,16 @@ function renderBlacklistEntries() {
       <dl>
         ${detail('Loại vi phạm', blacklistCategory[entry.category])}
         ${detail('Lý do', entry.reason)}
-        ${detail('Code tên', entry.codeName)}
         ${detail('Tên nhân vật', entry.characterName)}
         ${detail('Ngày thêm', formatDate(entry.addedAt))}
-        ${detail('Thời hạn khóa', entry.status === 'verified' ? time : '')}
+        ${detail('Thời hạn xác minh', entry.status === 'verified' ? time : '')}
         ${detail('Ghi chú', entry.note)}
         ${detail('Bằng chứng', entry.evidence)}
       </dl>
       <div class="actions">
         <button class="button secondary" type="button" data-blacklist-action="edit">SỬA</button>
-        <button class="button secondary" type="button" data-blacklist-action="lock">${entry.effectiveStatus === 'locked' ? 'ĐỔI THỜI HẠN' : 'XÁC MINH / KHÓA'}</button>
-        ${entry.effectiveStatus === 'locked' ? '<button class="button success" type="button" data-blacklist-action="unlock">GỠ KHÓA XÁC MINH</button>' : ''}
+        <button class="button secondary" type="button" data-blacklist-action="lock">${entry.effectiveStatus === 'locked' ? 'ĐỔI THỜI HẠN' : 'XÁC MINH'}</button>
+        ${entry.effectiveStatus === 'locked' ? '<button class="button success" type="button" data-blacklist-action="unlock">GỠ XÁC MINH</button>' : ''}
         <button class="button danger" type="button" data-blacklist-action="delete">XÓA</button>
       </div>
     </article>`;
@@ -65,8 +63,7 @@ function renderBlacklistHistory() {
     return `<article class="blacklist-card">
       <p><strong>${label} · UID ${escapeHtml(event.uid)}</strong></p>
       <p>${escapeHtml(event.actor)} · ${escapeHtml(formatDate(event.at))}</p>
-      ${event.codeName ? `<p>Code tên · ${escapeHtml(event.codeName)}</p>` : ''}
-      ${event.action === 'locked' ? `<p>Thời hạn khóa · ${escapeHtml(time)}</p>` : ''}
+      ${event.action === 'locked' ? `<p>Thời hạn xác minh · ${escapeHtml(time)}</p>` : ''}
       <p>${escapeHtml(event.reason)}</p>
     </article>`;
   }).join('') || '<div class="empty-state">Chưa có thao tác khóa hoặc mở khóa.</div>';
@@ -95,15 +92,14 @@ function setBlacklistEditor(entry) {
   const form = $('#blacklistEntryForm');
   form.reset();
   editingBlacklistUid = entry?.uid || '';
-  editingBlacklistCode = entry?.codeName || '';
   if (entry) {
-    for (const name of ['uid', 'codeName', 'characterName', 'category', 'reason', 'note', 'evidence']) {
-      form.elements[name].value = entry[name];
+    for (const name of ['uid', 'characterName', 'category', 'reason', 'note', 'evidence']) {
+      form.elements[name].value = entry[name] ?? '';
     }
   }
   $('#blacklistUid').readOnly = Boolean(entry);
   $('#blacklistFormTitle').textContent = entry ? `Sửa UID ${entry.uid}` : 'Thêm tài khoản';
-  $('#saveBlacklistEntry').textContent = entry ? 'LƯU THAY ĐỔI' : 'THÊM NGHI VẤN';
+  $('#saveBlacklistEntry').textContent = entry ? 'LƯU THAY ĐỔI' : 'THÊM VÀO BLACKLIST';
   $('#cancelBlacklistEdit').hidden = !entry;
 }
 
@@ -119,7 +115,7 @@ function setBlacklistLockForm(entry) {
   lockingBlacklistUid = entry?.uid || '';
   form.hidden = !entry;
   if (entry) {
-    $('#blacklistLockTitle').textContent = `Xác minh và khóa UID ${entry.uid}`;
+    $('#blacklistLockTitle').textContent = `Xác minh UID ${entry.uid}`;
     if (entry.effectiveStatus === 'locked' && entry.expiresAt) {
       const expires = new Date(entry.expiresAt);
       const local = new Date(expires.getTime() - expires.getTimezoneOffset() * 60_000);
@@ -166,11 +162,18 @@ function encodeBlacklistFile(file) {
   });
 }
 
+for (const form of [$('#blacklistEntryForm'), $('#blacklistImportForm')]) {
+  const { category, reason } = form.elements;
+  category.addEventListener('change', () => {
+    reason.value = category.value === 'other' ? '' : category.selectedOptions[0].textContent;
+    if (category.value === 'other') reason.focus();
+  });
+}
+
 $('#blacklistEntryForm').addEventListener('submit', event => {
   event.preventDefault();
   const fields = Object.fromEntries(new FormData(event.currentTarget));
   const uid = editingBlacklistUid;
-  if (uid && fields.codeName === editingBlacklistCode) delete fields.codeName;
   runBlacklistAction($('#saveBlacklistEntry'), async () => {
     const result = await api(uid ? blacklistRecordUrl(uid) : blacklistApi, {
       method: uid ? 'PUT' : 'POST', body: JSON.stringify(fields)
@@ -225,7 +228,7 @@ $('#blacklistEntries').addEventListener('click', event => {
   const action = button.dataset.blacklistAction;
   if (action === 'edit') {
     setBlacklistEditor(entry);
-    $('#blacklistCode').focus();
+    $('#blacklistReason').focus();
   } else if (action === 'lock') {
     setBlacklistLockForm(entry);
     $('#blacklistLockType').focus();

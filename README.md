@@ -45,31 +45,24 @@ Admin: đăng nhập tại `/api/admin/login`; các API còn lại dùng session
 
 ## Blacklist và khóa đổi code tên
 
-Để gán code và xác minh nhiều UID cùng lúc, dùng **Đổi code và khóa hàng loạt**. Mỗi dòng có dạng `123456789 ĐÁ PHÒNG`. Hệ thống cập nhật code trong các custom đã có UID, thêm UID còn thiếu vào Custom YN và lưu khóa xác minh vĩnh viễn theo UID. Mỗi lượt áp dụng có thay đổi lưu một bản sao dữ liệu trước khi ghi.
+Tại **/admin/blacklist**, thêm UID và chọn lý do ĐÁ PHÒNG, HACK, GIAN LẬN hoặc nhập lý do tùy chỉnh. Mỗi bản ghi lưu UID dạng chuỗi, lý do và thời gian thêm. Dùng **Sửa** để cập nhật lý do, **Xóa** để gỡ UID. Việc xác minh và thời hạn xác minh chỉ quản lý trạng thái và lịch sử. Mọi UID còn trong danh sách đều bị khóa chỉnh sửa Code Tên, kể cả với BTC.
 
-1. Đăng nhập BTC tại `/admin`, mở menu chức năng và chọn **Blacklist**. Tìm theo UID, code tên, tên nhân vật, loại hoặc lý do vi phạm.
-2. Nhập UID Free Fire, loại và lý do vi phạm. Có thể điền code tên, tên nhân vật, ghi chú và bằng chứng. Bản ghi mới có trạng thái **Nghi vấn** và được lưu ngay vào Custom YN.
-3. Chọn **Xác minh / khóa** để áp dụng đối chiếu theo code tên và cặp UID/code tên trong thời hạn đã chọn. UID vẫn dành cho BTC chỉnh sửa code khi hết hạn hoặc sau khi dùng **Gỡ khóa xác minh**.
-4. Dùng **Sửa** để đổi code tên từ Blacklist hoặc mở đội trong Custom YN để sửa code. Dùng **Xóa** để đưa tài khoản ra khỏi Blacklist. Lịch sử lưu các thao tác xác minh và gỡ khóa, kể cả sau khi xóa bản ghi.
+Mỗi dòng trong **Cập nhật Blacklist hàng loạt** có dạng `123456789 ĐÁ PHÒNG`. Thao tác này cập nhật lý do của UID đã có. Nhập TXT, CSV, XLS/XLSX với lý do chung sẽ bỏ qua UID đã có. Dùng cột UID hoặc cột đầu tiên, định dạng Văn bản trong Excel để giữ đủ chữ số. Tệp tối đa 2 MB, có thể nhập nhiều lần. UID chỉ khác số 0 ở đầu được coi là trùng.
 
-Có thể dán danh sách hoặc chọn tệp TXT, CSV, XLS/XLSX, tối đa 5.000 UID và 2 MB mỗi tệp. Dữ liệu TXT có thể phân cách bằng dòng, khoảng trắng, dấu phẩy hoặc chấm phẩy. CSV và mỗi trang tính dùng cột có tiêu đề `UID` hoặc cột đầu tiên. Định dạng ô Excel là **Văn bản** để giữ nguyên cả số 0 đầu và UID có nhiều chữ số. UID được lưu dưới dạng chuỗi. Hệ thống coi UID chỉ khác số 0 ở đầu là trùng và giữ bản ghi đã có. Tất cả UID nhập hàng loạt bắt đầu ở trạng thái **Nghi vấn**.
-
-Khi còn trong Blacklist, UID được giữ cố định và chỉ BTC được đổi code tên. Người chơi bị chặn tạo hoặc cập nhật đội có UID đó ở mọi custom. BTC cần xóa bản ghi khỏi Blacklist trước khi xóa thành viên tương ứng khỏi đội. API quản lý `/api/admin/blacklist` dùng phiên BTC hiện tại.
-
-Mỗi UID trong Blacklist có đúng một bản ghi đang hoạt động trong Custom YN. Khi trùng UID, server giữ thành viên trong đội đã có và dùng UID lưu trong Blacklist. Nếu BTC để trống code, hệ thống giữ code hiện tại trong YN hoặc dùng `BLACKLIST` cho UID mới. Khi khởi động, server áp dụng cùng quy tắc cho các bản ghi cũ. Blacklist, phần tra cứu và file JSON của YN cùng đọc code đã lưu trong đội.
+Mỗi lần xem trước hoặc tải file, server đọc Blacklist chung và gộp theo UID với danh sách đội của Custom đang chọn. UID thuộc Blacklist xuất một lần, dùng lý do riêng cho cả `PlayerNameOverwrite` và `PlayerNation`. UID đã có trong đội giữ màu đội, UID bổ sung dùng màu mặc định. Dữ liệu đội gốc được giữ lại để dùng sau khi gỡ UID. Nếu đọc Blacklist thất bại, server chặn xuất file.
 
 ### Nâng cấp dữ liệu
 
 - Sao lưu cơ sở dữ liệu trước khi cập nhật. Với Supabase, chạy lại toàn bộ `supabase/schema.sql` trong SQL Editor trước khi triển khai server. Giao dịch migration lưu snapshot hiện có với nhãn `before-blacklist-migration` trong `scrim_backups` trước khi thêm cột Blacklist. Revision dùng chung cho dữ liệu đội và Blacklist để ngăn một lượt ghi dựa trên trạng thái cũ.
 - Triển khai phiên bản server mới trên mọi instance trước khi xác minh và áp dụng khóa. Dùng `npm ci` để cài phiên bản thư viện đọc Excel trong lockfile.
-- Với `DATA_BACKEND=json`, sao lưu `customs.json`, `submissions.json` và `blacklist.json` nếu đã có trong `DATA_DIR`. Server tạo `blacklist.json` ở lần chạy đầu. Giữ thư mục dữ liệu qua các lần khởi động và chạy một tiến trình server khi dùng JSON.
+- Với `DATA_BACKEND=json`, sao lưu `customs.json`, `submissions.json` và `blacklist.json` nếu đã có trong `DATA_DIR`. Server tạo `blacklist.json` và dấu khởi tạo `.blacklist-initialized` ở lần chạy đầu. Nếu mất tệp Blacklist sau đó, khôi phục từ bản sao lưu trước khi khởi động. Giữ thư mục dữ liệu qua các lần khởi động và chạy một tiến trình server khi dùng JSON.
 - Chạy `npm test` để kiểm tra API và dữ liệu. Chạy `npm run test:ui:blacklist` để kiểm tra Blacklist trên Chrome hoặc Edge.
 
 ## Nguồn dữ liệu export
 
 Mỗi lần BTC tải `PlayerNameOverwrite.json`, backend chờ các thao tác ghi đang chạy hoàn tất rồi đọc snapshot mới từ Supabase (hoặc file JSON khi chạy offline). File được tạo trong bộ nhớ và trả trực tiếp với `Cache-Control: no-store`; không có file mẫu hoặc mảng dữ liệu export viết cứng.
 
-Team gửi hoặc cập nhật code tên được tự động lưu với trạng thái `approved` và được đưa vào lần export kế tiếp. API sẽ chặn tải khi PlayerID không hợp lệ hoặc thuộc nhiều team. Với UID dài được đồng bộ vào YN, file xuất giữ đủ chữ số của PlayerID và bản xem trước hiển thị UID dưới dạng chuỗi. Các custom khác áp dụng giới hạn `Number.MAX_SAFE_INTEGER`. Trang BTC hiển thị thời gian đồng bộ, số team/player, số xung đột và bản xem trước dữ liệu.
+Team gửi hoặc cập nhật code tên được tự động lưu với trạng thái `approved` và được đưa vào lần export kế tiếp. API sẽ chặn tải khi PlayerID không hợp lệ hoặc thuộc nhiều team. UID dài trong Blacklist được xuất đủ chữ số ở mọi Custom và hiển thị dạng chuỗi trong bản xem trước. Trang BTC hiển thị thời gian đồng bộ, số team/player, số xung đột và bản xem trước dữ liệu.
 
 Định dạng game chỉ có 15 `TeamID`, vì vậy `export-all` chỉ tạo file khi dữ liệu đã lưu thuộc đúng một custom. Nếu có nhiều custom, BTC phải chọn từng custom để tránh tạo `TeamID` trùng trong cùng file.
 

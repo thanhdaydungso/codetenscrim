@@ -8,3 +8,5 @@ data/blacklist.json.*.tmp
 data/blacklist-apply.pending.json
 data/blacklist-apply.pending.json.*.tmp
 data/backups/*-blacklist-quick-apply-*.json
+data/.blacklist-initialized
+data/backups/*-schema-migration-blacklist.json

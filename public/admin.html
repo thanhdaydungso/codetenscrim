@@ -94,12 +94,12 @@
       <div class="blacklist-layout">
         <div class="blacklist-forms">
           <section class="panel">
-            <div class="panel-head"><h2>Đổi code và khóa hàng loạt</h2></div>
+            <div class="panel-head"><h2>Cập nhật Blacklist hàng loạt</h2></div>
             <form id="blacklistQuickForm" class="blacklist-form">
               <div class="field">
-                <label for="blacklistQuickInput">UID VÀ CODE TÊN</label>
-                <textarea id="blacklistQuickInput" name="text" required rows="5" maxlength="575000" spellcheck="false" aria-describedby="blacklistQuickHelp" placeholder="123456789 CODE MẪU&#10;987654321 ĐÁ PHÒNG"></textarea>
-                <small id="blacklistQuickHelp">Mỗi dòng gồm UID, dấu cách và code tên. Hệ thống cập nhật các custom đã có UID, thêm UID còn thiếu vào YN và khóa ngay.</small>
+                <label for="blacklistQuickInput">UID VÀ LÝ DO</label>
+                <textarea id="blacklistQuickInput" name="text" required rows="5" maxlength="575000" spellcheck="false" aria-describedby="blacklistQuickHelp" placeholder="123456789 HACK&#10;987654321 ĐÁ PHÒNG"></textarea>
+                <small id="blacklistQuickHelp">Mỗi dòng gồm UID, dấu cách và lý do. UID bị khóa ngay trong mọi Custom. Nếu UID đã có, hệ thống cập nhật lý do.</small>
               </div>
               <button class="button primary" type="submit">ÁP DỤNG VÀ KHÓA</button>
             </form>
@@ -108,14 +108,13 @@
             <div class="panel-head"><h2 id="blacklistFormTitle">Thêm tài khoản</h2></div>
             <form id="blacklistEntryForm" class="blacklist-form">
               <div class="field"><label for="blacklistUid">UID FREE FIRE *</label><input id="blacklistUid" name="uid" required inputmode="numeric" pattern="[0-9]{1,64}" maxlength="64" autocomplete="off"></div>
-              <div class="field"><label for="blacklistCode">CODE TÊN</label><input id="blacklistCode" name="codeName" maxlength="50" aria-describedby="blacklistCodeHelp"><small id="blacklistCodeHelp">Code này dùng trong Custom YN. Để trống để giữ code đã có hoặc dùng BLACKLIST cho UID mới.</small></div>
               <div class="field"><label for="blacklistCharacter">TÊN NHÂN VẬT HIỆN TẠI</label><input id="blacklistCharacter" name="characterName" maxlength="100"></div>
-              <div class="field"><label for="blacklistCategory">LOẠI VI PHẠM *</label><select id="blacklistCategory" name="category" required><option value="hack">Hack/Cheat</option><option value="room-kick">Đá phòng</option><option value="other">Vi phạm khác</option></select></div>
-              <div class="field"><label for="blacklistReason">LÝ DO VI PHẠM *</label><input id="blacklistReason" name="reason" maxlength="300" required></div>
+              <div class="field"><label for="blacklistCategory">LOẠI VI PHẠM *</label><select id="blacklistCategory" name="category" required><option value="other">Tùy chỉnh</option><option value="room-kick">ĐÁ PHÒNG</option><option value="hack">HACK</option><option value="fraud">GIAN LẬN</option></select></div>
+              <div class="field"><label for="blacklistReason">LÝ DO KHI XUẤT FILE *</label><input id="blacklistReason" name="reason" maxlength="300" required></div>
               <div class="field"><label for="blacklistNote">GHI CHÚ</label><textarea id="blacklistNote" name="note" maxlength="2000" rows="2"></textarea></div>
               <div class="field"><label for="blacklistEvidence">BẰNG CHỨNG</label><textarea id="blacklistEvidence" name="evidence" maxlength="4000" rows="2" placeholder="Liên kết hoặc mô tả bằng chứng"></textarea></div>
               <div class="actions">
-                <button id="saveBlacklistEntry" class="button primary" type="submit">THÊM NGHI VẤN</button>
+                <button id="saveBlacklistEntry" class="button primary" type="submit">THÊM VÀO BLACKLIST</button>
                 <button id="cancelBlacklistEdit" class="button secondary" type="button" hidden>HỦY SỬA</button>
               </div>
             </form>
@@ -127,11 +126,11 @@
               <div class="field">
                 <label for="blacklistFile">TỆP TXT, CSV HOẶC EXCEL</label>
                 <input id="blacklistFile" type="file" accept=".txt,.csv,.xls,.xlsx" aria-describedby="blacklistImportHelp">
-                <small id="blacklistImportHelp">Tối đa 2 MB và 5.000 UID. Dùng cột có tiêu đề UID hoặc cột đầu tiên. Định dạng Văn bản trong Excel để giữ đủ chữ số.</small>
+                <small id="blacklistImportHelp">Tối đa 2 MB mỗi tệp. Dùng cột có tiêu đề UID hoặc cột đầu tiên. Định dạng Văn bản trong Excel để giữ đủ chữ số.</small>
               </div>
-              <div class="field"><label for="blacklistImportCategory">LOẠI VI PHẠM *</label><select id="blacklistImportCategory" name="category" required><option value="hack">Hack/Cheat</option><option value="room-kick">Đá phòng</option><option value="other">Vi phạm khác</option></select></div>
-              <div class="field"><label for="blacklistImportReason">LÝ DO VI PHẠM *</label><input id="blacklistImportReason" name="reason" maxlength="300" required></div>
-              <button class="button primary" type="submit">NHẬP DANH SÁCH NGHI VẤN</button>
+              <div class="field"><label for="blacklistImportCategory">LOẠI VI PHẠM *</label><select id="blacklistImportCategory" name="category" required><option value="other">Tùy chỉnh</option><option value="room-kick">ĐÁ PHÒNG</option><option value="hack">HACK</option><option value="fraud">GIAN LẬN</option></select></div>
+              <div class="field"><label for="blacklistImportReason">LÝ DO KHI XUẤT FILE *</label><input id="blacklistImportReason" name="reason" maxlength="300" required></div>
+              <button class="button primary" type="submit">NHẬP VÀO BLACKLIST</button>
             </form>
           </section>
         </div>
@@ -139,13 +138,13 @@
           <section class="panel">
             <div class="panel-head"><h2>Danh sách tài khoản</h2></div>
             <div class="panel-body blacklist-form">
-              <div class="field"><label for="blacklistSearch">TÌM TÀI KHOẢN</label><input id="blacklistSearch" type="search" placeholder="UID, code tên, tên nhân vật…"></div>
+              <div class="field"><label for="blacklistSearch">TÌM TÀI KHOẢN</label><input id="blacklistSearch" type="search" placeholder="UID, lý do, tên nhân vật…"></div>
               <form id="blacklistLockForm" class="blacklist-form blacklist-card" hidden>
-                <h3 id="blacklistLockTitle">Xác minh và khóa tài khoản</h3>
-                <div class="field"><label for="blacklistLockType">THỜI HẠN KHÓA</label><select id="blacklistLockType"><option value="permanent">Vĩnh viễn</option><option value="temporary">Có thời hạn</option></select></div>
+                <h3 id="blacklistLockTitle">Xác minh tài khoản</h3>
+                <div class="field"><label for="blacklistLockType">THỜI HẠN XÁC MINH</label><select id="blacklistLockType"><option value="permanent">Vĩnh viễn</option><option value="temporary">Có thời hạn</option></select></div>
                 <div class="field" id="blacklistExpiryField" hidden><label for="blacklistExpiry">HẾT HẠN (GIỜ ĐỊA PHƯƠNG)</label><input id="blacklistExpiry" type="datetime-local"></div>
                 <div class="actions">
-                  <button class="button danger" type="submit">XÁC NHẬN KHÓA</button>
+                  <button class="button danger" type="submit">XÁC NHẬN</button>
                   <button id="cancelBlacklistLock" class="button secondary" type="button">HỦY</button>
                 </div>
               </form>

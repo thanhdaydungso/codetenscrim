@@ -118,21 +118,20 @@ async function start(dataDir, cloudUrl) {
     assert.equal((await result.json()).PlayerNameList[0].PlayerNameOverwrite, 'CLOUD.PLAYER');
     result = await admin('/api/admin/blacklist', 'POST', {uid:'123456789', category:'hack', reason:'Cloud lock test'});
     assert.equal(result.status, 201);
-    assert.equal(cloudState.teams.find(item => item.customId === 'YN').players[0].playerName, 'BLACKLIST');
+    assert.deepEqual(cloudState.teams, [team]);
     result = await admin('/api/admin/blacklist/123456789/lock', 'POST', {expiresAt:null});
     assert.equal(result.status, 200);
     const beforeApply = cloudState.revision;
     result = await admin('/api/admin/blacklist/quick-apply', 'POST', {text:'123456789 ĐÁ PHÒNG\n234567890 TUẤT'});
     assert.equal(result.status, 200);
-    assert.equal(cloudState.revision, beforeApply + 1, 'Quick apply must write both collections in one revision');
+    assert.equal(cloudState.revision, beforeApply + 1, 'Quick apply must write one revision');
     assert.equal(backups.find(item => item.label === 'blacklist-quick-apply').state.teams[0].players[0].playerName, 'CLOUD.PLAYER');
     assert.equal(cloudState.blacklist.entries['234567890'].status, 'verified');
-    assert.equal(cloudState.blacklist.entries['234567890'].codeName, '');
-    const ynCodes = cloudState.teams.filter(item => item.customId === 'YN').flatMap(item => item.players);
-    assert.deepEqual(ynCodes, [
-      {playerId:'123456789', playerName:'ĐÁ PHÒNG'},
-      {playerId:'234567890', playerName:'TUẤT'}
-    ]);
+    assert.equal(cloudState.blacklist.entries['234567890'].reason, 'TUẤT');
+    assert.deepEqual(cloudState.teams, [team]);
+    result = await admin('/api/admin/export/' + custom.id);
+    assert.deepEqual((await result.json()).PlayerNameList.map(p => [p.PlayerNameOverwrite, p.PlayerNation]),
+      [['ĐÁ PHÒNG', 'ĐÁ PHÒNG'], ['TUẤT', 'TUẤT']]);
     assert(!fs.existsSync(path.join(dataDir, 'submissions.json')), 'Cloud writes must not require local data files');
     await stop();
     cloudState.blacklist.entries['345678901'] = {
@@ -147,40 +146,31 @@ async function start(dataDir, cloudUrl) {
     result = await fetch(appUrl + '/api/customs');
     assert((await result.json()).data.some(item => item.id === custom.id));
     assert.equal(cloudState.teams[0].editToken, team.editToken);
-    const migratedYnTeam = cloudState.teams.find(item => item.customId === 'YN' && item.players[0].playerId === '345678901');
-    assert.equal(migratedYnTeam.players[0].playerName, 'LEGACY CODE');
-    assert.equal(cloudState.blacklist.entries['345678901'].ynSynced, true);
-    result = await fetch(appUrl + '/api/submissions/' + migratedYnTeam.editToken, {
-      method:'PUT', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({teamName:migratedYnTeam.teamName, players:[{playerId:'345678901',playerName:'PLAYER CHANGE'}]})
-    });
-    assert.equal(result.status, 423, 'YN must protect a code set by Admin before global verification');
+    assert.deepEqual(cloudState.teams, [team]);
     result = await fetch(appUrl + '/api/submissions/' + team.editToken, {
       method:'PUT', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({teamName:'CLOUD TEAM', players:[{playerId:'987654321', playerName:'CLOUD.REPLACE'}]})
     });
     assert.equal(result.status, 423, 'Cloud Blacklist must still protect the saved team after restart');
-    assert.equal(cloudState.teams[0].players[0].playerName, 'ĐÁ PHÒNG');
+    assert.equal(cloudState.teams[0].players[0].playerName, 'CLOUD.PLAYER');
     const relogin = await fetch(appUrl + '/api/admin/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'test-admin'})});
     const nextCookie = relogin.headers.get('set-cookie').split(';')[0];
     result = await fetch(appUrl + '/api/admin/blacklist/234567890/unlock', {method:'POST', headers:{Cookie:nextCookie}});
     assert.equal(result.status, 200);
-    const ynTeam = cloudState.teams.find(item => item.customId === 'YN' && item.players[0].playerId === '234567890');
-    const blacklistAfterUnlock = clone(cloudState.blacklist);
-    const updatedYn = {teamName:ynTeam.teamName, players:[{playerId:'234567890',playerName:'CLOUD.YN.NEW'}]};
-    result = await fetch(appUrl + '/api/submissions/' + ynTeam.editToken, {
-      method:'PUT', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(updatedYn)
-    });
-    assert.equal(result.status, 423);
-    result = await fetch(appUrl + '/api/admin/teams/' + ynTeam.id, {
-      method:'PUT', headers:{'Content-Type':'application/json', Cookie:nextCookie},
-      body:JSON.stringify(updatedYn)
-    });
+    const headers = {Cookie:nextCookie, 'Content-Type':'application/json'};
+    result = await fetch(appUrl + '/api/admin/export/YN', {headers});
     assert.equal(result.status, 200);
-    assert.deepEqual(cloudState.blacklist, blacklistAfterUnlock, 'A YN rename only needs to update the roster');
-    result = await fetch(appUrl + '/api/admin/blacklist', {headers:{Cookie:nextCookie}});
-    assert.equal((await result.json()).data.entries.find(item => item.uid === '234567890').codeName, 'CLOUD.YN.NEW');
+    assert.equal((await result.json()).PlayerNameList.find(p => p.PlayerID === 345678901).PlayerNameOverwrite, 'Legacy cloud entry');
+    cloudState.blacklist.entries['234567890'].reason = 'GIAN LẬN';
+    cloudState.revision += 1;
+    result = await fetch(appUrl + '/api/admin/export-all', {headers});
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).PlayerNameList[1].PlayerNation, 'GIAN LẬN');
+    const stored = cloudState.blacklist;
+    cloudState.blacklist = null;
+    result = await fetch(appUrl + '/api/admin/export/YN', {headers});
+    assert.equal(result.status, 503);
+    cloudState.blacklist = stored;
     const before = clone(cloudState.customs);
     result = await fetch(appUrl + '/api/admin/customs/' + custom.id + '?confirm=yes', {method:'DELETE',headers:{Cookie:nextCookie}});
     assert.equal(result.status, 403);
@@ -194,7 +184,7 @@ async function start(dataDir, cloudUrl) {
     result = await fetch(appUrl + '/api/customs');
     assert.equal(result.status, 503, 'Cloud errors must not fall back to local JSON');
     assert.deepEqual(cloudState.customs, before);
-    console.log('PASS supabase-storage: cloud persistence/export, YN backfill and protection, restart, disabled reset, concurrent writes and failures.');
+    console.log('PASS supabase-storage: cloud persistence/export, shared Blacklist and protection, restart, disabled reset, concurrent writes and failures.');
   } finally {
     offline = false; await stop();
     await new Promise(resolve => mock.close(resolve));

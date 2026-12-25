@@ -60,7 +60,8 @@ function renumber() {
   $('#addMember').disabled = lockedTeam || memberList.children.length >= config.maxPlayersPerTeam;
 }
 
-function setRenameState(locked, teamLocked = false) {
+function setRenameState(locked, teamLocked = false, entries = []) {
+  $('#blacklistReasons').textContent = entries.map(entry => 'BLACKLIST · ' + entry.uid + ' · ' + entry.reason).join('\n');
   renameLocked = locked;
   lockedTeam = teamLocked;
   $('#renameLockNotice').hidden = !locked;
@@ -84,7 +85,7 @@ async function checkRenameState(version) {
     const { data } = await api('/api/submissions/rename-status', {
       method: 'POST', body: JSON.stringify({ customId: currentCustom.id, players: collectTeam().players, editToken: activeEditToken })
     });
-    if (version === checkVersion) setRenameState(data.renameLocked, data.teamLocked);
+    if (version === checkVersion) setRenameState(data.renameLocked, data.teamLocked, data.blacklist);
   } catch (error) {
     if (version === checkVersion && document.activeElement === $('#checkRenameLock')) showNotice(error.message, 'bad');
   }
@@ -188,6 +189,7 @@ async function submit(isUpdate) {
     if (error.code === 'RENAME_LOCKED') {
       notice.className = 'notice';
       setRenameState(true, lockedTeam);
+      $('#blacklistReasons').textContent = error.message;
       $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
       scheduleRenameCheck();
     } else showNotice(error.message, 'bad');
@@ -216,20 +218,17 @@ async function loadEdit() {
     $('#teamName').value = result.data.team.teamName;
     memberList.innerHTML = '';
     result.data.team.players.forEach(addMember);
-    if (blacklistLookupOnly && !result.data.team.players[0].playerName) {
-      memberList.querySelector('.player-name').placeholder = 'Chưa có code tên';
-    }
-    setRenameState(result.data.renameLocked, result.data.renameLocked);
+    setRenameState(result.data.renameLocked, result.data.renameLocked, result.data.blacklist);
     if (result.data.renameLocked) {
       notice.className = 'notice';
       $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } else if (blacklistLookupOnly) showNotice(result.message + ' UID này chưa có đội đã lưu trong YN.');
-    else showNotice('Đã tải thông tin đội. Bạn có thể chỉnh sửa rồi bấm “Cập nhật thông tin”.');
+    } else showNotice('Đã tải thông tin đội. Bạn có thể chỉnh sửa rồi bấm “Cập nhật thông tin”.');
   } catch (error) {
     if (!lockedTeam) activeEditToken = '';
     if (error.code === 'RENAME_LOCKED') {
       notice.className = 'notice';
       setRenameState(true, lockedTeam);
+      $('#blacklistReasons').textContent = error.message;
       $('#renameLockNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else showNotice(error.message, 'bad');
   } finally {

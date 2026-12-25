@@ -87,36 +87,28 @@ async function freePort(){return new Promise(resolve=>{const s=net.createServer(
     await until(()=>evaluate('document.querySelector(".player-name").value==="ĐÁ PHÒNG" && document.querySelector("#updateButton").disabled && !document.querySelector("#renameLockNotice").hidden'),'quick apply updates and locks saved name');
     assert.equal(await evaluate('fetch("/api/admin/blacklist/777777777/lock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresAt:null})}).then(response=>response.status)'),200);
     await evaluate('document.querySelector("#editPlayerId").value="777777777";document.querySelector("#loadEdit").click();');
-    await until(()=>evaluate('document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").value==="BLACKLIST" && document.querySelector("#updateButton").disabled'),'UID with a default Blacklist code in YN');
+    await until(()=>evaluate('document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").value==="Thử nhập TXT" && document.querySelector("#updateButton").disabled'),'UID with a default Blacklist code in YN');
     await evaluate('document.querySelector("#checkRenameLock").click()');
     await until(()=>evaluate('!document.querySelector("#loadEdit").disabled && document.querySelector(".player-id").value==="777777777" && document.querySelector(".player-name").readOnly'),'UID-only lookup stays read-only');
     await go('/admin/blacklist','document.querySelector(\'[data-blacklist-uid="123456789"]\')?.textContent.includes("ĐÁ PHÒNG")');
     await evaluate(`document.querySelector('[data-blacklist-uid="123456789"] [data-blacklist-action="edit"]').click()`);
-    assert.equal(await evaluate(`(async()=>{
-      const body = {customId:'YN',playerId:'123456789'};
-      const headers = {'Content-Type':'application/json'};
-      await fetch('/api/admin/blacklist/123456789/unlock',{method:'POST'});
-      const lookup = await fetch('/api/submissions/lookup',{method:'POST',headers,body:JSON.stringify(body)});
-      const {data} = await lookup.json();
-      const team = {teamName:data.team.teamName,players:[{playerId:body.playerId,playerName:'YN VỪA ĐỔI'}]};
-      return (await fetch('/api/admin/teams/'+data.team.id,{method:'PUT',headers,body:JSON.stringify(team)})).status;
-    })()`),200);
     await evaluate('document.querySelector("#blacklistReason").value="Lý do đã cập nhật";document.querySelector("#blacklistEntryForm").requestSubmit()');
     await until(()=>evaluate(`(() => {
       const entry = document.querySelector('[data-blacklist-uid="123456789"]');
-      return entry?.textContent.includes('Lý do đã cập nhật') && entry.textContent.includes('YN VỪA ĐỔI');
-    })()`),'Blacklist reflects the YN rename after submitting older form data');
-    await go('/admin','document.querySelector(\'[data-custom-id="YN"] [data-action="select"]\')');
-    await evaluate(`document.querySelector('[data-custom-id="YN"] [data-action="select"]').click()`);
+      return entry?.textContent.includes('Lý do đã cập nhật');
+    })()`),'Blacklist reason updated');
+    await go('/admin','document.querySelector(\'[data-custom-id="MP"] [data-action="select"]\')');
+    await evaluate(`document.querySelector('[data-custom-id="MP"] [data-action="select"]').click()`);
     await until(()=>evaluate(`[...document.querySelectorAll('.admin-player')].some(row=>{
       const id = row.querySelector('.admin-player-id');
       const team = row.closest('.team-editor');
-      return id.value === '123456789' && id.readOnly && !row.querySelector('.admin-player-name').readOnly
+      return id.value === '123456789' && id.readOnly && row.querySelector('.admin-player-name').readOnly && row.querySelector('.admin-player-nation').readOnly
+        && row.textContent.includes('BLACKLIST · Lý do đã cập nhật')
         && row.querySelector('.remove-player').disabled && team.querySelector('[data-action="delete-team"]').disabled;
     })`),'Admin edit controls keep the Blacklist UID fixed');
     if(blacklistOnly){
       assert.deepEqual(errors,[],'Browser runtime errors');
-      console.log('PASS UI Blacklist: import into YN, quick apply, public lock and admin-only name changes.');
+      console.log('PASS UI Blacklist: shared import, quick apply, reason changes and protected admin rows.');
       console.log('Screenshots: '+temp);
       return;
     }
