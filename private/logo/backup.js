@@ -57,7 +57,9 @@
     const name=$('backupName').value.trim();if(!name)throw Error('Hãy nhập tên bản lưu trước khi lưu backup.');
     const packed=logos.map(pack);
     const fallbackIndex=customDefaultLogo?packed.push(pack(customDefaultLogo))-1:-1;
-    const data={version:1,teams,logos:packed,assignments:teams.map((_,i)=>manualAssignments[i]&&!manualAssignments[i].isFallback?logos.indexOf(manualAssignments[i]):fallbackIndex),borderColor,customId:$('playnameCustom').value,defaultLogo:customDefaultLogo?pack(customDefaultLogo):null};
+    // The backup schema still requires the legacy gradient parameters.
+    const savedBorder={seed:0,shine:.45,...borderColor};
+    const data={version:1,teams,logos:packed,assignments:teams.map((_,i)=>manualAssignments[i]&&!manualAssignments[i].isFallback?logos.indexOf(manualAssignments[i]):fallbackIndex),borderColor:savedBorder,customId:$('playnameCustom').value,defaultLogo:customDefaultLogo?pack(customDefaultLogo):null};
     const serialized=JSON.stringify({name,data});
     if(!pendingSave||pendingSave.serialized!==serialized)pendingSave={serialized,requestId:crypto.randomUUID()};
     const board=await api('',{method:'POST',body:JSON.stringify({name,data,requestId:pendingSave.requestId})});pendingSave=null;
